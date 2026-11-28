@@ -88,8 +88,10 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'com.mygoaldin.app'
+    def qaVariant = System.getenv("APP_VARIANT") == "qa"
     defaultConfig {
-        applicationId 'com.mygoaldin.app'
+        applicationId qaVariant ? "com.mygoaldin.app.qa" : "com.mygoaldin.app"
+        resValue "string", "app_name", qaVariant ? "GOAL\\'D IN QA" : "GOAL\\'D IN"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 8

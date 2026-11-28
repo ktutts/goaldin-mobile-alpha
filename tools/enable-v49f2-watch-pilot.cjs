@@ -5,7 +5,10 @@ if(fs.existsSync(f('ios')))throw Error('Existing native ios folder: stop and rev
 const pkg=read('package.json');assert.equal(pkg.dependencies?.['@bacons/apple-targets'],'4.0.7','Install the pinned pilot dependency first (npm install --save-exact @bacons/apple-targets@4.0.7).');
 assert.equal(require(require.resolve('@bacons/apple-targets/package.json',{paths:[root]})).version,'4.0.7');
 const app=read('app.json'),e=app.expo;assert.equal(e.ios.bundleIdentifier,'com.mygoaldin.app');assert.equal(e.ios.entitlements['com.apple.developer.healthkit'],true);
-const version=process.argv.find(x=>x.startsWith('--build='))?.slice(8);assert(version&&/^\d+$/.test(version)&&Number(version)>Number(e.ios.buildNumber),'Supply --build= with an unused higher iOS build number.');
+const version=process.argv.find(x=>x.startsWith('--build='))?.slice(8);
+const currentBuild=Number(e.ios.buildNumber);
+const buildFloor=Number.isFinite(currentBuild)?currentBuild:0;
+assert(version&&/^\d+$/.test(version)&&Number(version)>buildFloor,'Supply --build= with an unused higher iOS build number.');
 assert(!fs.existsSync(f('modules/zoned-in-watch-receiver'))&&!fs.existsSync(f('targets/zoned-in-watch')),'Pilot already enabled or target exists. Do not overwrite.');
 assert(!e.plugins.some(p=>(Array.isArray(p)?p[0]:p)==='@bacons/apple-targets'),'Apple target plugin already configured. Review manually.');
 const backup=f('backups/v49f2-pilot-config-'+new Date().toISOString().replace(/[:.]/g,'-'));fs.mkdirSync(backup,{recursive:true});fs.copyFileSync(f('app.json'),path.join(backup,'app.json'));

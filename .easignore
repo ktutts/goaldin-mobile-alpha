@@ -17,6 +17,11 @@ android/.cxx/
 # Local development files
 .idea/
 backups/
+.backups/
+*.bak
 *.log
+app-bundle.txt
+autolinking-check.json
 .eas-inspect/
 .eas-archive-check/
+.eas-archive-final/

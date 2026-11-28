@@ -18,8 +18,11 @@ try {
  fs.mkdirSync(path.join(tmp,'native-watch-pilot'),{recursive:true});fs.cpSync(kit,path.join(tmp,'native-watch-pilot/build-kit'),{recursive:true});
  fs.writeFileSync(path.join(tmp,'app.json'),JSON.stringify(app));fs.writeFileSync(path.join(tmp,'package.json'),JSON.stringify({dependencies:{'@bacons/apple-targets':'4.0.7'}}));
  const dep=path.join(tmp,'node_modules/@bacons/apple-targets');fs.mkdirSync(dep,{recursive:true});fs.writeFileSync(path.join(dep,'package.json'),JSON.stringify({name:'@bacons/apple-targets',version:'4.0.7'}));
- const script=path.join(tmp,'tools/enable-v49f2-watch-pilot.cjs');const next=String(Number(app.expo.ios.buildNumber)+1);
- assert.notEqual(cp.spawnSync(process.execPath,[script,'--separate-pilot','--build='+app.expo.ios.buildNumber]).status,0);
+ const script=path.join(tmp,'tools/enable-v49f2-watch-pilot.cjs');
+ const currentBuild=Number(app.expo.ios.buildNumber);
+ const buildFloor=Number.isFinite(currentBuild)?currentBuild:0;
+ const next=String(buildFloor+1);
+ assert.notEqual(cp.spawnSync(process.execPath,[script,'--separate-pilot','--build='+String(buildFloor)]).status,0);
  assert.equal(cp.spawnSync(process.execPath,[script,'--separate-pilot','--build='+next],{encoding:'utf8'}).status,0);
  const updated=JSON.parse(fs.readFileSync(path.join(tmp,'app.json'),'utf8'));assert.equal(updated.expo.ios.buildNumber,next);assert.deepEqual(updated.expo.android,app.expo.android);assert.equal(updated.expo.plugins.at(-1),'@bacons/apple-targets');assert(fs.existsSync(path.join(tmp,'targets/zoned-in-watch/Info.plist')));assert(fs.existsSync(path.join(tmp,'modules/zoned-in-watch-receiver/ios/ZonedInWatchReceiverModule.swift')));
  assert.notEqual(cp.spawnSync(process.execPath,[script,'--separate-pilot','--build='+String(Number(next)+1)]).status,0);

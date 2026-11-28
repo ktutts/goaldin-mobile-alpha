@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Modal, Platfo
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { nameForNewProfile } from '@/lib/profileName';
 
 const G = '#FFE08A', C = '#101010', T = '#F4F1E8', M = '#9C9A92', LINE = '#2A2A2A';
 const TODAY_ROUTE = '/today'; // change to your Today / Next Move route
@@ -51,7 +52,7 @@ export default function Social() {
         const meta: any = user.user_metadata || {};
         const { error: ie } = await supabase.from('profiles').insert({
           id: user.id,
-          display_name: String(meta.full_name || (user.email ? user.email.split('@')[0] : '')),
+          display_name: nameForNewProfile(user),
           tagline: String(meta.tagline || ''),
           about: String(meta.about || ''),
           interests: Array.isArray(meta.interests) ? meta.interests.map(String) : [],

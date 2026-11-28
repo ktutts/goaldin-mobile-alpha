@@ -1,8 +1,8 @@
 {
   "cli": {
-  "version": ">= 16.0.0",
-  "appVersionSource": "local"
-},
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
   "build": {
     "development": {
       "developmentClient": true,
@@ -13,10 +13,25 @@
     },
     "preview": {
       "distribution": "internal",
+      "autoIncrement": true,
       "android": {
         "buildType": "apk"
       }
     },
-    "production": {}
+    "production": {
+      "autoIncrement": true
+    },
+    "qa": {
+      "distribution": "internal",
+      "autoIncrement": true,
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "qa",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://cxposgdelibmiwouzggb.supabase.co"
+      }
+    }
   }
 }

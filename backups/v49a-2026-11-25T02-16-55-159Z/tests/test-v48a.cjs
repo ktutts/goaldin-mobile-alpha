@@ -1,5 +1,0 @@
-const fs=require('node:fs'),assert=require('node:assert/strict'),ts=require('typescript');
-for(const p of ['app/workout-live.tsx','components/WorkoutLibrary.tsx','lib/smartTools/workoutTemplates.ts']){const r=ts.transpileModule(fs.readFileSync(p,'utf8'),{fileName:p,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS},reportDiagnostics:true});assert.equal((r.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,p);}
-const live=fs.readFileSync('app/workout-live.tsx','utf8'),t=fs.readFileSync('lib/smartTools/workoutTemplates.ts','utf8');
-for(const text of ['CAST TO SCREEN','STOP CASTING','cast-connected','AUDIO ALERTS','<Switch','value={enabled}','Screen-off alerts','simulatedBpm:d.simulated?d.bpm:null','futureCues(next,p.current,Date.now())'])assert(live.includes(text),text);
-assert(!live.includes('LOCK ALERTS ·'));assert(t.includes('Controlled resistance circuit'));assert(t.includes('Foundation strength session'));assert(t.includes('readableSeconds'));console.log('V48A syntax and UI/privacy source checks passed. Run test-v48.cjs for workout regressions.');
