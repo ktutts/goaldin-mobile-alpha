@@ -1,0 +1,56 @@
+name: Production update
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: What changed, in plain language
+        type: string
+        required: true
+
+concurrency:
+  group: production-update
+  cancel_in_progress: false
+
+jobs:
+  approve_publish:
+    name: Send this fix to 10 percent of people on the store build?
+    type: require-approval
+
+  publish:
+    name: Publish production update to 10 percent
+    needs: [approve_publish]
+    type: update
+    environment: production
+    env:
+      APP_VARIANT: production
+    params:
+      channel: production
+      platform: all
+      message: ${{ inputs.message }}
+      rollout_percentage: 10
+    hooks:
+      before_update:
+        - name: Require Supabase public config
+          run: |
+            test -n "$EXPO_PUBLIC_SUPABASE_URL" || {
+              echo "Add EXPO_PUBLIC_SUPABASE_URL to the production environment in the Expo dashboard."
+              exit 1
+            }
+            test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" || {
+              echo "Add EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY to the production environment in the Expo dashboard."
+              exit 1
+            }
+
+  approve_everyone:
+    name: Send this update to everyone else?
+    needs: [publish]
+    type: require-approval
+
+  finish_rollout:
+    name: Finish production rollout
+    needs: [publish, approve_everyone]
+    type: update-rollout
+    params:
+      update_group_id: ${{ needs.publish.outputs.first_update_group_id }}
+      rollout_percentage: 100
