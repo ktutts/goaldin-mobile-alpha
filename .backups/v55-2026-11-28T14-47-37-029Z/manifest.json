@@ -1,0 +1,32 @@
+[
+  {
+    "path": "app/circle.tsx",
+    "before": "b74215167ceea9c1eda096c808fe943f209ace087488eb7fea32a43912d4a371",
+    "after": "a3e00b433f83fb78f20742421bb57e56c99fe03780f5ef731c4a09e73948f127"
+  },
+  {
+    "path": "components/CirclePeopleFeed.tsx",
+    "before": "4439f14f2e49918c38feaf50efbea5528ad811fb90587d18c2c0911a2a2183e7",
+    "after": "119db44de5f76fe5298e2b1c7c28745be3690014d56dfbccc4f155a1dff95d81"
+  },
+  {
+    "path": "components/CircleFollowThrough.tsx",
+    "before": null,
+    "after": "ee15f8854b6d03dc953785f3a4b1cc7cb4b92ace2ef463b63f84eb587d60e89e"
+  },
+  {
+    "path": "lib/circleFollowThrough.ts",
+    "before": null,
+    "after": "ce9d0c7a6e1e3f0f19485c523318ba8008b9b0d8fa0e39ae99647a1cc3a58177"
+  },
+  {
+    "path": "supabase/migrations/202611280001_v55_circle_follow_through.sql",
+    "before": null,
+    "after": "213bdb7ab3abe48765e395c028ec610fd865bf34e0b14df1fb017c809b111688"
+  },
+  {
+    "path": "tests/test-v55-circle-follow-through.cjs",
+    "before": null,
+    "after": "66b41154452d53eaa6f546695aac6150ccd510ca5c43c8605aa28767b0d62bc7"
+  }
+]

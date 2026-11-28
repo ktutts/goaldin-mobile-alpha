@@ -1,0 +1,22 @@
+// Static regression checks. Run full TypeScript and device-to-Supabase tests on Windows.
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const source = fs.readFileSync('app/circle.tsx', 'utf8');
+const hub = fs.readFileSync('components/CircleNetworkHub.tsx', 'utf8');
+assert.match(source, /GOALDIN V31 NETWORK HUB/);
+assert.match(source, /<CircleNetworkHub/);
+assert.ok(source.indexOf('<CircleNetworkHub') < source.indexOf('<CirclePeopleFeed'), 'Network must be visible before feed');
+assert.match(source, /const acceptedInner = inner\.filter/);
+assert.match(source, /respondToInnerRequest/);
+assert.match(source, /requestNetworkPersonForInner/);
+assert.match(source, /respond_network_connection/);
+assert.match(source, /request_network_connection/);
+assert.match(hub, /Wants to join your Inner 5/);
+assert.match(hub, /Wants to connect in your Network/);
+assert.match(hub, /onAcceptInner\(person\.conn_id, true\)/);
+assert.match(hub, /onRespondNetwork\(person\.conn_id, true\)/);
+assert.match(hub, /private goal or Path automatically/);
+assert.match(hub, /<CircleAvatar/);
+assert.match(hub, /SHARE MY INVITE/);
+assert.ok(!hub.includes('supabase.'), 'Hub must not bypass existing RPC authorization');
+console.log('V31 PASS: visible people-first Network, direct request replies, Inner 5 separation, existing RPC delegation, and privacy copy.');

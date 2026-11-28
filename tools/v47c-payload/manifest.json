@@ -1,0 +1,26 @@
+[
+  {
+    "file": "app/workout-live.tsx",
+    "payload": "live.tsx.txt",
+    "original": "2958ca4813b8b9f607dfbc5c6b9f84b12e6b1601af9a07e4108fdf10c55ceac4",
+    "replacement": "69a7b8d0e108ec4897d7372d925c401c553250cb111ad382aaf6d730da19d7c2"
+  },
+  {
+    "file": "lib/smartTools/standaloneClock.ts",
+    "payload": "clock.ts.txt",
+    "original": "299daac11fcdd5227223a9f6abcde4b33efd0212c43f47cfafbd83bd0a1880d5",
+    "replacement": "72b84b952001483bca5cf637d7c29d0524b3bd86539177bd4507fff7a17503ef"
+  },
+  {
+    "file": "tv-preview/local-relay.mjs",
+    "payload": "relay.mjs.txt",
+    "original": "c37fb31a20dac7f165b2ddda1183c3f9e85fe0b141d63ad6466c33281929ad08",
+    "replacement": "a6c3d0eef4e5ec1ee15fa26079387a11c9ad6a2b07059a5532271d61089995b2"
+  },
+  {
+    "file": "tv-preview/index.html",
+    "payload": "index.html.txt",
+    "original": "21387720e3dfb31ed4072f559690ad85042bf8e3d11a7312d1bf9005af4d3125",
+    "replacement": "79db97ab5d7e73422d684183a7dda5558d7fa27cc8796a689714513296dc29fa"
+  }
+]

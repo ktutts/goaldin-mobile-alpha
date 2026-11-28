@@ -1,0 +1,44 @@
+[
+  {
+    "path": "app/workout-live.tsx",
+    "blob": "00.txt",
+    "before": "84208c372858132ab52969d133d0c01a54d2edc980bb928d17fa4a36e14cff63",
+    "after": "f8347ce8c01b7c8cc8bb1ce66986ef1157cbdbf8e39d23c4af301b9ee01340dd"
+  },
+  {
+    "path": "app/connected-devices.tsx",
+    "blob": "01.txt",
+    "before": "33ace83fda2426fb890cd72c1e51dc50d10152753ccf450724111c56753831d1",
+    "after": "4bf5fa748d3facd8a0f4ac079e61c23a96a5eb241f231a1590ccff4237aeb56d"
+  },
+  {
+    "path": "components/WorkoutLibrary.tsx",
+    "blob": "02.txt",
+    "before": "675782af2fb6949479337ea64654017eb488cc237097e43c10fd888fc189c5ee",
+    "after": "afa117a173c73d14f316fab619b14c42a878e99b1ff0004f0613db7effa3af8c"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/workoutCatalog.ts",
+    "blob": "03.txt",
+    "before": null,
+    "after": "2277fb932395b3d7f71b2e47437ef105aa85848e58c63d4d0767e1a2b945c1d5"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/index.ts",
+    "blob": "04.txt",
+    "before": "659fb73ec9d950815ba9013a53dbcdfab9bb4116f61de108993c56cf22e6cdb5",
+    "after": "ac3bdaa3f97871fdfef792eea123639f189cddbb8a0a0a1b232066f26bbd350a"
+  },
+  {
+    "path": "lib/goalCoach.ts",
+    "blob": "05.txt",
+    "before": "c0c23441a4db5d46451d435c728dbbd7f7e5ac30b4732e8ce2fb9beacbd599bc",
+    "after": "dbfee2c484e2baede66b20e75327c8d702818e3dfb3e21b77aa8f7bea5dcada0"
+  },
+  {
+    "path": "tests/test-v49c1.cjs",
+    "blob": "06.txt",
+    "before": null,
+    "after": "3211f5d5d7fe04295ed5b0e8bf57726c1adad684707d4708037935c8a1a88151"
+  }
+]

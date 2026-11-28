@@ -10,6 +10,8 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import WearableCoachPicker from '@/components/plus/WearableCoachPicker';
+// GOALDIN_V43_PLUS_WEARABLE — optional, explicitly selected readings only.
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getCapacityForDate, upsertCapacity } from '@/lib/capacity';
@@ -24,6 +26,7 @@ import {
   SdkAvailabilityStatus,
 } from 'react-native-health-connect';
 
+// GOALDIN_V40_DISCOVERY_PACE — UI parity without automatic health sharing.
 // Raw wearable observations stay on screen only. Saving a user-selected TODAY
 // pace uses the app's existing capacity service. No automatic AI/health sync.
 const BG = '#0B0B0D';
@@ -34,9 +37,10 @@ const READ_PERMISSIONS = [
   { accessType: 'read', recordType: 'SleepSession' },
   { accessType: 'read', recordType: 'RestingHeartRate' },
   { accessType: 'read', recordType: 'HeartRateVariabilityRmssd' },
+  { accessType: 'read', recordType: 'HeartRate' },
 ] as const;
 
-type PermissionName = 'SleepSession' | 'RestingHeartRate' | 'HeartRateVariabilityRmssd';
+type PermissionName = 'SleepSession' | 'RestingHeartRate' | 'HeartRateVariabilityRmssd' | 'HeartRate';
 type Availability = 'checking' | 'ready' | 'needs-update' | 'unavailable' | 'error';
 type DataRow = {
   name: string;
@@ -49,6 +53,7 @@ type DataRow = {
 const LABELS: { type: PermissionName; title: string; detail: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { type: 'SleepSession', title: 'Sleep sessions', detail: 'Sleep-session window supplied by a connected app', icon: 'moon-outline' },
   { type: 'RestingHeartRate', title: 'Resting heart rate', detail: 'Recent resting beats per minute, when supplied', icon: 'heart-outline' },
+  { type:'HeartRate',title:'Recorded heart rate',detail:'Latest recorded sample, not live workout HR',icon:'pulse-outline' },
   { type: 'HeartRateVariabilityRmssd', title: 'Heart-rate variability', detail: 'Recent HRV (RMSSD), when supplied', icon: 'pulse-outline' },
 ];
 
@@ -143,7 +148,7 @@ export default function HealthDataScreen() {
       return;
     }
     setBusy('checking');
-    setMessage(null);
+    setMessage(null);setMeasurements(null);setLastChecked(null);
     try {
       const status = await getSdkStatus();
       if (status === SdkAvailabilityStatus.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) {
@@ -183,13 +188,13 @@ export default function HealthDataScreen() {
     setMeasurements(null);
     try {
       // Asking for read access is the only action performed by this button.
-      const approved = await requestPermission([...READ_PERMISSIONS]);
+      await requestPermission([...READ_PERMISSIONS]);
       // Re-check the system's actual grants, not just the request result.
       const current = await getGrantedPermissions();
-      const allowed = current.length ? current : approved;
+      const allowed = current;
       setGranted(allowed);
       const count = LABELS.filter((item) => hasReadPermission(allowed, item.type)).length;
-      setMessage(count ? `Read access granted for ${count} of 3 data types. No records have been read yet.`
+      setMessage(count ? `Read access granted for ${count} of ${LABELS.length} data types. No records have been read yet.`
         : 'No permissions were granted. You can try again or manage access in Health Connect settings.');
     } catch (error) {
       setMessage(`Permission request failed: ${readableError(error)}`);
@@ -242,6 +247,11 @@ export default function HealthDataScreen() {
               source = origin(latest);
               state = 'data';
             }
+          } else if(item.type==='HeartRate') {
+            const {records}=await readRecords('HeartRate',{timeRangeFilter});
+            const samples=records.flatMap(record=>record.samples.map(sample=>({sample,source:origin(record)})));
+            const latest=samples.filter(entry=>Number.isFinite(Date.parse(entry.sample.time))&&Number.isFinite(entry.sample.beatsPerMinute)).sort((a,b)=>Date.parse(b.sample.time)-Date.parse(a.sample.time))[0];
+            if(latest){value=`${latest.sample.beatsPerMinute} bpm · recorded`;lastUpdated=latest.sample.time;source=latest.source;state='data';}
           } else {
             const { records } = await readRecords('HeartRateVariabilityRmssd', { timeRangeFilter });
             const latest = [...records].sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0];
@@ -276,9 +286,9 @@ export default function HealthDataScreen() {
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 44 }]}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to Today">
+        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={18} color={GOLD} />
-          <Text style={styles.backText}>TODAY</Text>
+          <Text style={styles.backText}>BACK</Text>
         </Pressable>
         <View style={styles.eyebrowRow}>
           <Ionicons name="watch-outline" size={22} color={GOLD} />
@@ -296,7 +306,7 @@ export default function HealthDataScreen() {
             <ActivityIndicator color={GOLD} />
           ) : (
             <Text style={styles.status}>
-              {availability === 'ready' ? `Available · ${grantsCount} of 3 read permissions granted`
+              {availability === 'ready' ? `Available · ${grantsCount} of ${LABELS.length} read permissions granted`
                 : availability === 'needs-update' ? 'An install or update is needed'
                   : availability === 'unavailable' ? 'Unavailable on this device'
                     : 'Connection needs attention'}
@@ -320,9 +330,9 @@ export default function HealthDataScreen() {
         ))}
 
         <Pressable disabled={availability !== 'ready' || busy !== null} style={[styles.primary, (availability !== 'ready' || busy) && styles.disabled]} onPress={() => void requestAccess()}>
-          {busy === 'connecting' ? <ActivityIndicator color={BG} /> : <Text style={styles.primaryText}>GRANT READ ACCESS →</Text>}
+          {busy === 'connecting' ? <ActivityIndicator color={BG} /> : <Text style={styles.primaryText}>{grantsCount > 0 ? "REVIEW READ ACCESS →" : "GRANT READ ACCESS →"}</Text>}
         </Pressable>
-        <Text style={styles.helper}>This opens Android's permission request. You can decline or grant individual categories.</Text>
+        <Text style={styles.helper}>This opens Android's permission request. You can decline or grant individual categories. In your watch or ring app, enable sharing to Health Connect first. If GOAL’D IN is missing or permission requests fail, report the connection message and build number.</Text>
         <Pressable disabled={availability !== 'ready' || busy !== null || grantsCount === 0} style={[styles.secondary, (availability !== 'ready' || busy || grantsCount === 0) && styles.disabled]} onPress={() => void readRecentData()}>
           {busy === 'reading' ? <ActivityIndicator color={GOLD} /> : <Text style={styles.secondaryText}>READ RECENT DATA · 7 DAYS</Text>}
         </Pressable>
@@ -341,22 +351,26 @@ export default function HealthDataScreen() {
             <Text style={styles.helper}>Checked {formatDate(lastChecked)}. An empty result can be normal in the emulator. A sleep session length does not necessarily equal actual sleep time.</Text>
           </View>
         )}
+        {measurements && <WearableCoachPicker readings={measurements.filter(row=>row.state==='data'&&row.name!=='Recorded heart rate').map(row=>({
+          id: row.name==='Sleep sessions' ? 'sleep' as const : row.name==='Resting heart rate' ? 'rhr' as const : 'hrv' as const,
+          label:row.name, value:row.value, source:row.source || 'Health Connect (origin unavailable)', recordedAt:row.lastUpdated,
+        }))}/>}
         {message && <Text style={styles.message}>{message}</Text>}
 
         <View style={styles.pacePanel}>
           <View style={styles.row}>
             <Ionicons name="sparkles-outline" size={20} color={GOLD} />
-            <Text style={styles.panelTitle}>YOUR CALL · TODAY'S PACE</Text>
+            <Text style={styles.panelTitle}>YOUR ENERGY TODAY</Text>
           </View>
-          <Text style={styles.paceTitle}>How much have you got today?</Text>
+          <Text style={styles.paceTitle}>How much energy do you have?</Text>
           <Text style={styles.description}>
             Use the measurements above as context if available, but trust how you're feeling, your time, and your priorities. No automatic readiness rating or imposed limits.
           </Text>
           <View style={styles.paceOptions}>
             {([
-              { level: 'high' as const, title: 'PUSH', subtitle: 'I have more to give' },
-              { level: 'medium' as const, title: 'STEADY', subtitle: 'Keep me moving' },
-              { level: 'low' as const, title: 'LIGHT', subtitle: 'Small moves still count' },
+              { level: 'high' as const, title: 'HIGH ENERGY', subtitle: 'I have more to give' },
+              { level: 'medium' as const, title: 'OKAY ENERGY', subtitle: 'Keep me moving' },
+              { level: 'low' as const, title: 'LOW ENERGY', subtitle: 'Small moves still count' },
             ]).map((choice) => (
               <Pressable
                 key={choice.level}
@@ -376,7 +390,7 @@ export default function HealthDataScreen() {
           </View>
           {paceSaving && <ActivityIndicator color={GOLD} />}
           {paceMessage && <Text style={styles.message}>{paceMessage}</Text>}
-          <Text style={styles.helper}>Saving a pace updates your existing TODAY setting. Only your manual choice is saved through the app; no sleep or heart-rate values are transmitted to the Coach by this tool.</Text>
+          <Text style={styles.helper}>Coach can use your chosen energy level in supported TODAY check-ins. Your actual wearable readings remain on this phone and are not shared with Coach by this screen.</Text>
         </View>
 
         {grantsCount > 0 && (
@@ -389,7 +403,7 @@ export default function HealthDataScreen() {
           <Ionicons name="settings-outline" size={17} color={GOLD} />
           <Text style={styles.link}>MANAGE OR REVOKE ACCESS IN HEALTH CONNECT</Text>
         </Pressable>
-        <Text style={styles.privacy}>PRIVATE BY DEFAULT · No automatic wearable-data syncing, background monitoring, recovery scores, or AI access. Your manually chosen TODAY pace is saved through GOAL'D IN only when you tap a pace option. Wearable support depends on whether your device writes records to Health Connect.</Text>
+        <Text style={styles.privacy}>PRIVATE BY DEFAULT · No automatic wearable-data syncing, background monitoring or recovery scores. A verified PLUS user may explicitly select readings and then ask Coach once on TODAY. Your manually chosen TODAY pace is saved through GOAL'D IN only when you tap a pace option. Wearable support depends on whether your device writes records to Health Connect.</Text>
       </ScrollView>
     </View>
   );

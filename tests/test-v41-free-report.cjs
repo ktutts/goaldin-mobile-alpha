@@ -1,0 +1,11 @@
+const fs=require('fs'),assert=require('assert');
+const today=fs.readFileSync('app/today.tsx','utf8');
+const lib=fs.readFileSync('lib/freeDailyReport.ts','utf8');
+const fields=fs.readFileSync('components/reporting/FreeDailyReportFields.tsx','utf8');
+for(const x of ['GOALDIN_V41_FREE_DAILY_REPORT','composeDailyCoachNote','FreeDailyReportFields','hasFreeDailyReport','freeDailyReportStorageKey'])assert(today.includes(x),x);
+assert(today.includes("askCheckinCoach('morning', coachNote)"));assert(today.includes("askCheckinCoach('midday', coachNote)"));
+assert(today.includes('Your self-reported sleep and recovery stay on this device'));
+assert(fields.includes('HOW DID YOU SLEEP?')&&fields.includes('HOW RECOVERED DO YOU FEEL?'));
+assert(!fields.includes('PUSH')&&!fields.includes('STEADY')&&!fields.includes('LIGHT'));
+assert(lib.includes('0')&&lib.includes('100'));
+console.log('V41 PASS: free daily reporting, explicit Coach request, local storage, unchanged energy choices.');

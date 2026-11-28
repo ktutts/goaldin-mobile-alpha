@@ -1,0 +1,26 @@
+// Targeted source safety assertions. Full TypeScript validation runs on Windows.
+const fs=require('node:fs'); const assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(p,'utf8');
+const plus=read('app/plus-preview.tsx');
+const compare=read('components/plus/FreePlusComparison.tsx');
+const notifications=read('app/notifications.tsx');
+const manager=read('components/GoalReminderManager.tsx');
+const lifecycle=read('lib/goalReminderLifecycle.ts');
+assert.match(plus,/<FreePlusComparison\s*\/>/);
+assert.match(plus,/<PlusMembershipStatus\s*\/>/);
+assert.match(compare,/FREE vs PLUS/);
+assert.match(compare,/Everything in FREE/);
+assert.match(compare,/proposed price/i);
+assert.match(compare,/Available now for verified testers/);
+assert.match(compare,/planned/);
+assert.doesNotMatch(compare,/checkout\s*\(/i);
+assert.match(notifications,/<GoalReminderManager\s*\/>/);
+assert.match(manager,/STOP THIS REMINDER/);
+assert.match(manager,/cancelScheduledNotificationAsync\(n\.identifier\)/);
+assert.match(manager,/goal-schedule-/);
+assert.match(manager,/data\.goaldinTimer/);
+assert.doesNotMatch(manager,/cancelAllScheduledNotificationsAsync/);
+assert.match(lifecycle,/data\.timerId \|\| data\.actionId \|\| data\.milestoneId/);
+assert.match(lifecycle,/if \(error\) \{/);
+assert.doesNotMatch(lifecycle,/cancelAllScheduledNotificationsAsync/);
+console.log('V32 PASS: two-column honest FREE/PLUS, prior PLUS state retained, selective old-goal cleanup, no timer/global cancellation.');

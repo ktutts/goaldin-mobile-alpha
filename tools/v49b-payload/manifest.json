@@ -1,0 +1,68 @@
+[
+  {
+    "path": "app/workout-live.tsx",
+    "blob": "00.payload",
+    "before": "099d9e073f6ce99106b5039020232db140ca2dc44ca453abc6acb545b927957f",
+    "after": "84208c372858132ab52969d133d0c01a54d2edc980bb928d17fa4a36e14cff63"
+  },
+  {
+    "path": "components/WorkoutLibrary.tsx",
+    "blob": "01.payload",
+    "before": "b06180312553346a85d851d58f99c1726719afa5546dcec237a4c17f5233a6fc",
+    "after": "675782af2fb6949479337ea64654017eb488cc237097e43c10fd888fc189c5ee"
+  },
+  {
+    "path": "components/WorkoutStudio.tsx",
+    "blob": "02.payload",
+    "before": null,
+    "after": "3e46a124fb702b329d765a2bc9f8fa74c420ee7e3f1a0c3093b26f47df109dc8"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/index.ts",
+    "blob": "03.payload",
+    "before": "4a4b3c6779f3e0c84610cbe235580fafe3deef400bc9ad58d6372e0a2d7c30ae",
+    "after": "659fb73ec9d950815ba9013a53dbcdfab9bb4116f61de108993c56cf22e6cdb5"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/program.ts",
+    "blob": "04.payload",
+    "before": null,
+    "after": "96cf48b21d2c8ffc91bd99dd85275593862927fa4a7f6de61569d50434b8e989"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/standaloneClock.ts",
+    "blob": "05.payload",
+    "before": "72b84b952001483bca5cf637d7c29d0524b3bd86539177bd4507fff7a17503ef",
+    "after": "63ab36c77407c87fe2146cff5b76dd771950a94e781e5867708100ecc2221983"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/workoutTemplates.ts",
+    "blob": "06.payload",
+    "before": "d3eebfdbb97ec8ebcc75a5000b89c35ed018353c35ee58994cfb7a87433c2730",
+    "after": "b6e970ceceed142523bce4c9036eb23aa9b9e4513b79f7ad5c3641e29af32c9c"
+  },
+  {
+    "path": "tests/test-v48.cjs",
+    "blob": "07.payload",
+    "before": "6f02742ecab9455662f7d3723e17b8609be61a3d88df16b93bb7f5631fb87188",
+    "after": "e20bae514c4e5561d94e8352d8d02feb5498dfe6ff80a44a07b01c9cad23bf01"
+  },
+  {
+    "path": "tests/test-v49b.cjs",
+    "blob": "08.payload",
+    "before": null,
+    "after": "74d08427818afe327c5fbea1a91bee94431746abd1f2f494158127db59ebe42b"
+  },
+  {
+    "path": "tv-preview/index.html",
+    "blob": "09.payload",
+    "before": "79db97ab5d7e73422d684183a7dda5558d7fa27cc8796a689714513296dc29fa",
+    "after": "3b72efa59ce4b9769dfe4db157f04b0b48f79660db6049fb0cc1f44b47613bdf"
+  },
+  {
+    "path": "tv-preview/local-relay.mjs",
+    "blob": "10.payload",
+    "before": "a6c3d0eef4e5ec1ee15fa26079387a11c9ad6a2b07059a5532271d61089995b2",
+    "after": "e11720cd831651e20298e32324b09847b746465b8a6e4377835024a098291b89"
+  }
+]

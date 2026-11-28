@@ -1,0 +1,104 @@
+import { Text, View } from 'react-native';
+
+/**
+ * GOAL'D IN V33: a clear value distinction, not a paywall.
+ * This is descriptive membership UI only. Do not use this component to
+ * authorize paid features; server-side RevenueCat verification is separate.
+ * Mark every unshipped benefit PLANNED until it has passed real-device testing.
+ */
+const GOLD = '#E8BA58';
+const CREAM = '#F1E2C9';
+const MUTED = '#BEB09A';
+const EDGE = '#66502D';
+
+const ROWS = [
+  {
+    name: 'YOUR GOALS',
+    free: 'Create goals, follow Paths, finish Current Moves, record real progress.',
+    plus: 'Plans that adapt to your results, schedule and changing priorities.',
+    status: 'PLANNED',
+  },
+  {
+    name: 'YOUR COACH',
+    free: 'Ask for practical guidance, a first action or help when stuck.',
+    plus: 'Deeper coaching that connects progress across your goals and tools.',
+    status: 'PLANNED',
+  },
+  {
+    name: 'WORKOUTS & HEART RATE',
+    free: 'Workout timers, basic activity tracking and existing heart-rate tools.',
+    plus: 'Advanced heart-rate zone guidance, useful workout cues and session insights.',
+    status: 'PLANNED',
+  },
+  {
+    name: 'DISCOVERY & RESEARCH',
+    free: 'Find ideas, explore resources, save links and Ask Coach.',
+    plus: 'Compare 2–3 chosen public resource links side by side with Coach.',
+    status: 'TESTING NOW',
+  },
+  {
+    name: 'CIRCLE OF STRENGTH',
+    free: 'Inner 5, wider Network and private, permission-based sharing.',
+    plus: 'Deeper coordination and Coach-supported help with people you choose.',
+    status: 'PLANNED',
+  },
+  {
+    name: 'LOOKING BACK & FORWARD',
+    free: 'See completed Moves, milestones and the progress you recorded.',
+    plus: 'Personalized patterns and next-step insights from data you allow.',
+    status: 'PLANNED',
+  },
+] as const;
+
+export default function FreePlusComparison() {
+  return <View style={{ gap: 12 }}>
+    <View style={{ gap: 5 }}>
+      <Text style={{ color: CREAM, fontSize: 21, fontWeight: '900', lineHeight: 27 }}>
+        Start strong for FREE. Go further with PLUS.
+      </Text>
+      <Text style={{ color: MUTED, fontSize: 13, lineHeight: 20 }}>
+        FREE helps you take real action. PLUS is being built for people who want deeper coaching,
+        smarter tools and more useful help along the way.
+      </Text>
+    </View>
+
+    <View style={{ borderWidth: 1, borderColor: EDGE, borderRadius: 16, overflow: 'hidden' }}>
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ flex: 1, padding: 12, backgroundColor: '#181612', borderRightWidth: 1, borderColor: EDGE, gap: 4 }}>
+          <Text style={{ color: CREAM, fontWeight: '900', fontSize: 16 }}>FREE</Text>
+          <Text style={{ color: GOLD, fontWeight: '900', fontSize: 18 }}>$0</Text>
+          <Text style={{ color: MUTED, fontSize: 12, lineHeight: 17 }}>Start doing. Keep progressing.</Text>
+        </View>
+        <View style={{ flex: 1, padding: 12, backgroundColor: '#30230F', gap: 4 }}>
+          <Text style={{ color: GOLD, fontWeight: '900', fontSize: 16 }}>♛ PLUS</Text>
+          <Text style={{ color: CREAM, fontWeight: '900', fontSize: 18 }}>$7.99<Text style={{ fontSize: 11, fontWeight: '500' }}>/mo*</Text></Text>
+          <Text style={{ color: CREAM, fontSize: 12, lineHeight: 17 }}>Deeper help. Better tools.</Text>
+        </View>
+      </View>
+
+      {ROWS.map((row, index) => <View key={row.name}>
+        <View style={{ backgroundColor: '#100F0C', borderTopWidth: 1, borderTopColor: EDGE, paddingHorizontal: 11, paddingTop: 9, paddingBottom: 6 }}>
+          <Text style={{ color: GOLD, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{row.name}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', backgroundColor: index % 2 === 0 ? '#1A1814' : '#14120F' }}>
+          <View style={{ flex: 1, borderRightWidth: 1, borderRightColor: EDGE, padding: 11 }}>
+            <Text style={{ color: CREAM, fontSize: 12, lineHeight: 18 }}>{row.free}</Text>
+          </View>
+          <View style={{ flex: 1, padding: 11, gap: 6 }}>
+            <Text style={{ color: CREAM, fontSize: 12, lineHeight: 18 }}>{row.plus}</Text>
+            <Text style={{ color: row.status === 'TESTING NOW' ? GOLD : MUTED, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 }}>
+              {row.status}
+            </Text>
+          </View>
+        </View>
+      </View>)}
+    </View>
+
+    <Text style={{ color: MUTED, fontSize: 11, lineHeight: 17 }}>
+      *$7.99/month is a proposed future price, not an active subscription offer.
+      PLUS resource comparisons are available only to verified testers and have usage limits.
+      Other PLUS enhancements are in development and may change. Nothing on this screen
+      charges you or requires you to upgrade. Your goals and core Circle remain FREE.
+    </Text>
+  </View>;
+}

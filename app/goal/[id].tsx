@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, Image, ImageBackground, } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   router,
@@ -7,19 +7,28 @@ import {
   useLocalSearchParams,
 } from 'expo-router';
 import { supabase } from '@/lib/supabase';
+import type { JourneyStyle } from '@/lib/journeyStyle';
 import { Action, Goal } from '@/types/models';
 import { confirmMilestone } from '../../lib/confirmMilestone';
 import { isMilestoneReadyForReview } from '../../lib/milestoneReview';
-import GoalStageRing from '../../components/GoalStageRing';
 import GoalTimePicker from '../../components/GoalTimePicker';
+import { KeyboardModalBody } from '@/components/KeyboardModalBody';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cancelGoalReminders } from '../../lib/goalReminderLifecycle';
 import { getCapacityForDate, capacityLabels } from '@/lib/capacity';
 import Constants from 'expo-constants';
-import { getGoalCoachResponse, getGoalProgramProposal, getQuickMoveProposal } from "@/lib/goalCoach";
+import { getGoalCoachResponse, getGoalProgramProposal, getQuickMoveProposal, getMoveAssistance } from "@/lib/goalCoach";
+import type { MoveAssistance } from "@/lib/goalCoach";
+import WhatCanHelp from "@/components/WhatCanHelp";
+import { confirmedMoveAcknowledgement } from "@/lib/goalSupport";
+import { checklistCounts } from "@/lib/checklistSimplicity";
+import { getMoveTimingPolicy } from '@/lib/smartTools/moveTimingPolicy';
 import type { CoachEvidence, CoachScheduleAdvice } from "@/lib/goalCoach";
 import { prepareWorkout } from '@/lib/workoutPreparation';
 import { prepareNextMoveLaunch } from '@/lib/workoutLaunch';
 import { ensureNextMoveReady } from '@/lib/nextMoveReadiness';
+import { discoveryGoalContextKey, normalizeDiscoveryGoalContext } from '../../lib/discoveryGoal';
+import type { DiscoveryGoalContext } from '../../lib/discoveryGoal';
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
@@ -106,6 +115,354 @@ const getNotifications = async () => {
 };
 
 
+// ─────────────────────────────────────────────────────────────────────────────
+// GOAL'D IN — Living Path V2. Scenic backgrounds are decorative local assets.
+// Every Path Stone is backed by a saved Move / progress entry / logged reading.
+// Milestones are never marked done merely because a Move was completed.
+// A finite goal has a summit; an ongoing practice has a continuing loop.
+// ─────────────────────────────────────────────────────────────────────────────
+type LivingPathMilestone = { id: string; title: string; description?: string | null; status: string; position?: number };
+type LivingPathProgress = {
+  id: string; entry_type: string; content: string; created_at: string | null;
+  milestone_id: string | null; action_id?: string | null;
+  metadata?: {source?:string;elapsed_seconds?:number;distance_km?:number}|null;
+};
+// Only server-saved, owner-scoped sessions are shown. A completed timer is
+// a recorded session, NOT automatic proof that its Current Move or Milestone
+// was achieved. Session-linked completed Moves share one Path Stone.
+type LivingPathActivity = {
+  id: string;
+  status: string;
+  action_id: string | null;
+  milestone_id: string | null;
+  ended_at: string | null;
+  metrics: { duration_seconds?: number | string; distance_meters?: number | string } | null;
+};
+type LivingPathPoint = {
+  id: string;
+  kind: 'stone' | 'milestone' | 'summit';
+  status: 'done' | 'current' | 'future' | 'recorded';
+  title: string;
+  description?: string;
+  date?: string | null;
+  milestoneId?: string;
+  milestoneNumber?: number;
+  isMove?: boolean;
+};
+const PATH_GOLD = '#E6B950';
+const PATH_GOLD_LIGHT = '#FFE4A0';
+const SUMMIT_WAYPOINTS: Array<[number, number]> = [
+  [.10, .88], [.19, .86], [.32, .82], [.47, .77], [.68, .72],
+  [.83, .64], [.79, .57], [.62, .53], [.40, .50], [.32, .43],
+  [.42, .36], [.60, .32], [.76, .23], [.90, .10],
+];
+function pathDateLabel(value?: string | null) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleDateString();
+}
+// Interpolate the mountainside switchbacks into a smooth-looking illuminated
+// trail, without introducing an SVG or graphics package dependency.
+function smoothTrail(waypoints: Array<[number, number]>, detail = 5): Array<[number, number]> {
+  const result: Array<[number, number]> = [];
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const p0 = waypoints[Math.max(0, i-1)];
+    const p1 = waypoints[i];
+    const p2 = waypoints[i+1];
+    const p3 = waypoints[Math.min(waypoints.length-1, i+2)];
+    for (let k = 0; k < detail; k++) {
+      const t = k/detail, t2 = t*t, t3 = t2*t;
+      const interpolated = [0,1].map(j => .5 * (
+        2*p1[j] + (-p0[j]+p2[j])*t +
+        (2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t2 +
+        (-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t3
+      )) as [number,number];
+      result.push(interpolated);
+    }
+  }
+  result.push(waypoints[waypoints.length-1]);
+  return result;
+}
+const SCENIC_SUMMIT_ROUTE = smoothTrail(SUMMIT_WAYPOINTS, 5);
+const CONTINUING_LOOP_ROUTE: Array<[number,number]> = Array.from({length: 65},(_,i) => {
+  // Traversal remains cyclic. No "last" point or artificial destination.
+  const theta = Math.PI * .76 + i / 64 * Math.PI * 2;
+  return [.50 + .405*Math.cos(theta), .53 + .36*Math.sin(theta)];
+});
+function GoldenTrailSegment({from, to, width, height, reached}: {
+  from:[number,number];to:[number,number];width:number;height:number;reached:boolean;
+}) {
+  const aX=from[0]*width,aY=from[1]*height,bX=to[0]*width,bY=to[1]*height;
+  const length=Math.hypot(bX-aX,bY-aY);
+  const angle=`${Math.atan2(bY-aY,bX-aX)*180/Math.PI}deg`;
+  const base={position:'absolute' as const,left:(aX+bX-length)/2,top:(aY+bY)/2,
+    width:length,transform:[{rotate:angle}]};
+  return <View pointerEvents="none" style={{position:'absolute',top:0,left:0}}>
+    <View style={[base,{height:reached?8:5,marginTop:reached?-4:-2.5,
+      backgroundColor:reached?'rgba(244,187,69,0.15)':'rgba(133,100,50,0.14)',borderRadius:8}]} />
+    <View style={[base,{height:reached?3:2,marginTop:reached?-1.5:-1,
+      backgroundColor:reached?'#F2C76A':'#685330',borderRadius:4}]} />
+  </View>;
+}
+function LivingPathMap(props: {
+  goalTitle: string;
+  isPractice: boolean;
+  goalComplete: boolean;
+  milestones: LivingPathMilestone[];
+  actions: Action[];
+  progress: LivingPathProgress[];
+  sessions: LivingPathActivity[];
+  loggedMetric?: {name:string;latest:number|null;unit:string;loggedToday:boolean}|null;
+  readyMilestoneId?: string;
+  onReviewMilestone: (milestone:{id:string;title:string}) => void;
+  onOpenMetric: () => void;
+}) {
+  const {goalTitle,isPractice,goalComplete,milestones,actions,progress,sessions,
+    loggedMetric,readyMilestoneId,onReviewMilestone,onOpenMetric}=props;
+  const activeIndex=milestones.findIndex(m=>m.status==='active');
+  const firstUnfinished=milestones.findIndex(m=>m.status!=='completed');
+  const defaultChapter=goalComplete ? Math.max(0,milestones.length-1) :
+    Math.max(0,activeIndex>=0?activeIndex:firstUnfinished>=0?firstUnfinished:milestones.length-1);
+  const [chapter,setChapter]=useState(defaultChapter);
+  const [mapWidth,setMapWidth]=useState(320);
+  const [chosen,setChosen]=useState<LivingPathPoint|null>(null);
+  useEffect(()=>{setChapter(defaultChapter);setChosen(null);},[defaultChapter]);
+  const focusIndex=Math.min(Math.max(0,chapter),Math.max(0,milestones.length-1));
+  const focusMilestone=milestones[focusIndex];
+  const lastMilestone=milestones[focusIndex-1];
+  const nextMilestone=milestones[focusIndex+1];
+  const completedMoveIds=new Set(actions.filter(a=>a.status==='completed').map(a=>a.id));
+  // A finished timer is an activity record. Unless the person also completes
+  // the Move, the session is never described as a completed Move or milestone.
+  const recordedSessions = sessions.filter(session => session.status === 'completed' &&
+    !!session.ended_at && !completedMoveIds.has(session.action_id ?? ''));
+  const relevantSessions = recordedSessions.filter(session =>
+    !focusMilestone || session.milestone_id === focusMilestone.id ||
+      session.milestone_id === lastMilestone?.id);
+  const minutesLabel = (seconds: unknown) => {
+    const n = Number(seconds);
+    return Number.isFinite(n) && n > 0 ? `${Math.max(1, Math.round(n / 60))} min` : null;
+  };
+  // Generic notes and blockers are NOT earned Path Stones. Older completed
+  // Moves still count, even if their progress logs have since rolled out of view.
+  const relevantEntries=progress.filter(entry=>
+    (/^(progress|win|completed|activity|workout|practice|measurement|achievement)$/i.test(entry.entry_type) ||
+      (entry.entry_type === 'result' && entry.metadata?.source === 'user_confirmed_5k')) &&
+    !!String(entry.content??'').trim() &&
+    (!entry.action_id||!completedMoveIds.has(entry.action_id)) &&
+    (!focusMilestone||entry.milestone_id===focusMilestone.id||entry.milestone_id===lastMilestone?.id)
+  );
+  const completedMoves=actions.filter(action=>action.status==='completed' &&
+    (!focusMilestone||action.milestone_id===focusMilestone.id||action.milestone_id===lastMilestone?.id));
+  const recordedPoints:LivingPathPoint[]=[
+    ...completedMoves.map(action=>{
+      // A manually confirmed result attached to a completed Move enriches the
+      // SAME Path Stone, instead of drawing a second, misleading achievement.
+      const linkedResult=progress.find(entry=>entry.action_id===action.id &&
+        entry.metadata?.source==='user_confirmed_5k' &&
+        typeof entry.metadata?.elapsed_seconds==='number');
+      const linkedSession = sessions.find(session => session.action_id === action.id &&
+        session.status === 'completed' && !!session.ended_at);
+      const sessionTime = minutesLabel(linkedSession?.metrics?.duration_seconds);
+      const elapsed=linkedResult?.metadata?.elapsed_seconds;
+      const elapsedLabel=typeof elapsed==='number'&&elapsed>0
+        ? `${Math.floor(elapsed/60)}:${String(Math.round(elapsed)%60).padStart(2,'0')}` : null;
+      return {
+        id:`move-${action.id}`,kind:'stone' as const,status:'done' as const,
+        title:action.title,
+        description:elapsedLabel?`Completed Move · Confirmed 5K time: ${elapsedLabel}`:
+          sessionTime?`Completed Move · Recorded activity: ${sessionTime}`:'Completed Move',
+        date:(action as any).completed_at??null,milestoneId:action.milestone_id??undefined,
+      };
+    }),
+    ...relevantEntries.map(entry=>({
+      id:`progress-${entry.id}`,kind:'stone' as const,status:'recorded' as const,
+      title:entry.content,description:`Saved ${entry.entry_type}`,
+      date:entry.created_at,milestoneId:entry.milestone_id??undefined,
+    })),
+    ...relevantSessions.map(session=>({
+      id:`session-${session.id}`,kind:'stone' as const,status:'recorded' as const,
+      title:'Recorded activity session',
+      description:`Timer/activity recorded${minutesLabel(session.metrics?.duration_seconds) ?
+        ` · ${minutesLabel(session.metrics?.duration_seconds)}` : ''} · Move not marked complete`,
+      date:session.ended_at,milestoneId:session.milestone_id??undefined,
+    })),
+  ];
+  if(loggedMetric?.loggedToday&&loggedMetric.latest!==null&&
+    (focusMilestone?.status==='active'||(!focusMilestone&&!goalComplete))){
+    recordedPoints.push({id:'today-metric',kind:'stone',status:'recorded',
+      title:`${loggedMetric.name}: ${loggedMetric.latest} ${loggedMetric.unit}`,
+      description:'Saved measurement',date:new Date().toISOString()});
+  }
+  recordedPoints.sort((a,b)=>(a.date??'').localeCompare(b.date??''));
+  const visibleStones=recordedPoints.slice(-6);
+  const olderStoneCount=recordedPoints.length-visibleStones.length;
+  const pendingMove=actions.find(a=>a.status==='pending'&&
+    (!focusMilestone||a.milestone_id===focusMilestone.id));
+  const showCurrentMove=!!pendingMove&&(!focusMilestone||focusMilestone.status==='active')&&!goalComplete;
+  const markerFor=(m:LivingPathMilestone):LivingPathPoint=>({
+    id:`milestone-${m.id}`,kind:'milestone',
+    status:m.status==='completed'?'done':m.status==='active'?'current':'future',
+    title:m.title,description:m.description??undefined,milestoneId:m.id,
+    milestoneNumber:Math.max(1,milestones.findIndex(item=>item.id===m.id)+1),
+  });
+  const pathPoints:LivingPathPoint[]=[
+    ...(lastMilestone?[markerFor(lastMilestone)]:[]),
+    ...visibleStones,
+    ...(showCurrentMove?[{id:`now-${pendingMove!.id}`,kind:'stone' as const,
+      status:'current' as const,title:pendingMove!.title,
+      description:'Current Move · ready when you are',
+      milestoneId:pendingMove!.milestone_id??undefined,isMove:true}]:[]),
+    ...(focusMilestone?[markerFor(focusMilestone)]:[]),
+    ...(nextMilestone?[markerFor(nextMilestone)]:[]),
+    ...(!isPractice?[{id:'summit',kind:'summit' as const,
+      status:goalComplete?'done' as const:'future' as const,title:goalTitle,
+      description:goalComplete?'Your goal was confirmed achieved':'The destination · confirmed only when you achieve it'}]:[]),
+  ];
+  const route=isPractice?CONTINUING_LOOP_ROUTE:SCENIC_SUMMIT_ROUTE;
+  const routeEnd=route.length-1;
+  const positions=pathPoints.map((point,i)=>({
+    ...point,
+    xy:route[pathPoints.length===1?Math.floor(routeEnd*.44):
+      Math.round(i*routeEnd/(pathPoints.length-1))],
+  }));
+  const lastReachedIndex=positions.reduce((max,item,i)=>
+    item.status==='done'||item.status==='recorded'||item.status==='current'&&item.kind==='stone'?i:max,-1);
+  const reachedRouteIndex=lastReachedIndex<0?-1:Math.round(lastReachedIndex*routeEnd/Math.max(1,positions.length-1));
+  const height=262;
+  const familyTheme=/\b(family|kids?|child(?:ren)?|sons?|daughters?|parents?|spouse|wife|husband|together|grandkids?|grandchildren)\b/i.test(goalTitle);
+  const background=isPractice?
+    (familyTheme?require('../../assets/path/ongoing-scene.jpg'):require('../../assets/path/ongoing-ambient.jpg')):
+    require('../../assets/path/summit-scene.jpg');
+  // Tapping a Path Stone or future Milestone shows its meaning HERE.
+  // The ONE primary Current Move button sits below the mountain. Never send a
+  // user to an unrelated workspace just for inspecting a recorded stone.
+  const selectedReadyMilestone=chosen?.kind==='milestone'&&chosen.milestoneId===readyMilestoneId
+    ? milestones.find(m=>m.id===chosen.milestoneId) : null;
+  const canOpenMetric=chosen?.id==='today-metric';
+  const confirmedStoneCount=actions.filter(a=>a.status==='completed').length;
+  const sevenDaysAgo=Date.now()-7*24*60*60*1000;
+  const recentMoveCount=actions.filter(a=>{
+    if(a.status!=='completed')return false;
+    const doneAt=new Date((a as any).completed_at??'').getTime();
+    return Number.isFinite(doneAt)&&doneAt>=sevenDaysAgo&&doneAt<=Date.now();
+  }).length;
+  return <View style={{gap:9}}>
+    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+      <Text style={{color:PATH_GOLD,fontSize:12,fontWeight:'900',letterSpacing:1.4}}>
+        {isPractice?'∞  YOUR LIVING PATH':'▲  YOUR SUMMIT PATH'}
+      </Text>
+      <Text style={{color:'#D6BF88',fontSize:10,fontWeight:'800'}}>
+        {isPractice?'NO FINISH LINE':goalComplete?'SUMMIT REACHED':'THE CLIMB'}
+      </Text>
+    </View>
+    <View style={{backgroundColor:'#0D0E0D',borderRadius:16,borderWidth:1,
+      borderColor:'#725629',overflow:'hidden'}}>
+      <ImageBackground source={background} resizeMode="cover"
+        imageStyle={{opacity: isPractice ? 0.92 : 0.83}}
+        style={{height,position:'relative'}} onLayout={e=>{
+          const measured=e.nativeEvent.layout.width;
+          if(Math.abs(measured-mapWidth)>1)setMapWidth(measured);
+        }}>
+        <View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,right:0,
+          backgroundColor:isPractice?'rgba(9,8,5,.10)':'rgba(6,7,6,.19)'}} />
+        {isPractice && <Text pointerEvents="none" style={{position:'absolute',left:mapWidth*.43,
+          top:height*.49,color:'#DAB66B',fontWeight:'900',fontSize:26,textAlign:'center',width:mapWidth*.14}}>∞</Text>}
+        {route.slice(0,-1).map((p,i)=><GoldenTrailSegment key={`trail-${i}`}
+          from={p} to={route[i+1]} width={mapWidth} height={height}
+          reached={goalComplete&&!isPractice||i<=reachedRouteIndex}/>)}
+        {positions.map(point=>{
+          const stone=point.kind==='stone';
+          const summit=point.kind==='summit';
+          const done=point.status==='done';
+          const activeStone=stone&&point.status==='current';
+          const isSelected=chosen?.id===point.id;
+          const diskSize=summit?47:stone?(activeStone?24:15):40;
+          const borderColor=isSelected||activeStone?'#FFF7CF':done?'#FFE3A4':'#E3B854';
+          return <Pressable key={point.id} accessible accessibilityRole="button"
+            accessibilityLabel={`${stone?'Path Stone':summit?'Summit':'Milestone'}: ${point.title}, ${point.status}`}
+            accessibilityHint="Double tap for the details of this point in your Path"
+            onPress={()=>setChosen(isSelected?null:point)}
+            style={{position:'absolute',left:point.xy[0]*mapWidth-25,top:point.xy[1]*height-25,
+              width:50,height:50,alignItems:'center',justifyContent:'center'}}>
+            {activeStone&&<View pointerEvents="none" style={{position:'absolute',width:40,height:40,
+              borderRadius:22,backgroundColor:'rgba(250,194,79,0.20)',borderColor:'rgba(255,232,166,.45)',borderWidth:1}}/>}
+            {!stone&&!summit&&<View pointerEvents="none" style={{position:'absolute',bottom:2,
+              width:12,height:12,backgroundColor:done?'#E7B950':'#44351D',transform:[{rotate:'45deg'}]}}/>}
+            <View style={{width:diskSize,height:stone&&!activeStone?11:diskSize,
+              borderRadius:stone?30:diskSize/2,
+              backgroundColor:summit?'#171008':activeStone?'#FFE19A':done?'#E7B950':point.status==='recorded'?'#D9AC49':'#151512',
+              borderWidth:stone?1.6:2.5,borderColor,
+              shadowColor:PATH_GOLD,shadowOpacity: isSelected || activeStone ? 0.95 : !stone ? 0.52 : 0.20,
+              shadowRadius: isSelected || activeStone ? 13 : 7, elevation: isSelected || activeStone ? 7 : 3,
+              alignItems:'center',justifyContent:'center'}}>
+              {summit?<Image source={require('../../assets/images/goaldin-crown.png')}
+                resizeMode="contain" accessible={false} style={{width:34,height:34}}/>:null}
+              {!stone&&!summit?<Text style={{fontSize:done?22:11,fontWeight:'900',
+                color:done?'#2A1B09':'#FFE4A0'}}>{done?'✓':`M${point.milestoneNumber??''}`}</Text>:null}
+              {activeStone?<View style={{width:7,height:7,borderRadius:4,backgroundColor:'#291C0C'}}/>:null}
+            </View>
+            {activeStone&&<Text pointerEvents="none" style={{position:'absolute',top:-10,
+              color:'#FFE9AD',fontWeight:'900',fontSize:9,textShadowColor:'#000',textShadowRadius:5}}>NOW</Text>}
+          </Pressable>;
+        })}
+      </ImageBackground>
+      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,
+        paddingVertical:9,backgroundColor:'rgba(14,13,11,.89)'}}>
+        <Text style={{color:'#E3C891',fontSize:10}}>●  Path Stone</Text>
+        <Text style={{color:'#E3C891',fontSize:10}}>◆  Milestone</Text>
+        <Text style={{color:'#E3C891',fontSize:10}}>◉  Current Move</Text>
+      </View>
+    </View>
+    {milestones.length>1&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+      <Pressable accessible accessibilityRole="button" accessibilityLabel="Previous Path chapter"
+        disabled={focusIndex===0} onPress={()=>{setChapter(n=>Math.max(0,n-1));setChosen(null);}}
+        style={{paddingVertical:7,paddingHorizontal:8,opacity: focusIndex===0 ? 0.3 : 1}}>
+        <Text style={{color:PATH_GOLD,fontWeight:'900',fontSize:12}}>‹ EARLIER</Text>
+      </Pressable>
+      <Text style={{color:'#BCA986',fontSize:11}}>{goalComplete&&focusIndex===milestones.length-1?
+        'FINAL CLIMB':`VIEWING CHAPTER ${focusIndex+1} OF ${milestones.length} · ${focusMilestone?.status === 'completed' ? 'EARLIER' : focusMilestone?.status === 'active' ? 'CURRENT' : 'AHEAD'}`}</Text>
+      <Pressable accessible accessibilityRole="button" accessibilityLabel="Next Path chapter"
+        disabled={focusIndex>=milestones.length-1}
+        onPress={()=>{setChapter(n=>Math.min(milestones.length-1,n+1));setChosen(null);}}
+        style={{paddingVertical:7,paddingHorizontal:8,opacity: focusIndex>=milestones.length-1 ? 0.3 : 1}}>
+        <Text style={{color:PATH_GOLD,fontWeight:'900',fontSize:12}}>AHEAD ›</Text>
+      </Pressable>
+    </View>}
+    <Text style={{color:'#CBB885',textAlign:'center',fontSize:11}}>
+      {confirmedStoneCount} completed {confirmedStoneCount===1?'Move':'Moves'} recorded
+      {recentMoveCount>0?` · ${recentMoveCount} in the last 7 days`:''}
+      {recordedSessions.length>0?` · ${recordedSessions.length} other recorded session${recordedSessions.length===1?'':'s'}`:''}
+      {olderStoneCount>0?` · ${olderStoneCount} earlier stones in this chapter`:''}
+    </Text>
+    {chosen&&<View style={{borderRadius:12,borderWidth:1,borderColor:'#957135',
+      padding:12,gap:6,backgroundColor:'#211B11'}}>
+      <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+        <Text style={{fontSize:11,fontWeight:'900',letterSpacing:1,color:PATH_GOLD}}>
+          {chosen.kind==='stone'?'PATH STONE':chosen.kind==='milestone'?'MILESTONE':'THE SUMMIT'}
+          {'  ·  '}{chosen.status==='done'?'ACHIEVED':chosen.status==='recorded'?'RECORDED':
+            chosen.status==='current'?'CURRENT':'AHEAD'}
+        </Text>
+        <Pressable accessible accessibilityRole="button" accessibilityLabel="Close Path details"
+          onPress={()=>setChosen(null)} style={{paddingVertical:4,paddingHorizontal:8}}>
+          <Text style={{color:PATH_GOLD_LIGHT,fontSize:17}}>×</Text>
+        </Pressable>
+      </View>
+      <Text style={{color:'#FFF5E0',fontSize:15,fontWeight:'800'}}>{chosen.title}</Text>
+      {!!chosen.description&&<Text numberOfLines={3} style={{color:'#CEC0A4',fontSize:12}}>{chosen.description}</Text>}
+      {!!chosen.date&&<Text style={{color:'#AD9D7B',fontSize:11}}>{pathDateLabel(chosen.date)}</Text>}
+      {(canOpenMetric||selectedReadyMilestone)&&<Pressable accessible accessibilityRole="button"
+        onPress={()=>{if(canOpenMetric)onOpenMetric();else if(selectedReadyMilestone)onReviewMilestone(selectedReadyMilestone);}}
+        style={{marginTop:4,borderWidth:1,borderColor:PATH_GOLD,borderRadius:9,
+          alignItems:'center',padding:11}}>
+        <Text style={{color:PATH_GOLD,fontSize:12,fontWeight:'900'}}>
+          {canOpenMetric?'OPEN TRACKER →':'REVIEW ACHIEVEMENT →'}
+        </Text>
+      </Pressable>}
+    </View>}
+  </View>;
+}
+
 export default function GoalDetail() {
   const params = useLocalSearchParams<{ id?: string; openNextMove?: string }>();
   const goalId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -113,11 +470,48 @@ export default function GoalDetail() {
   const [suggestedCompletedSteps, setSuggestedCompletedSteps] =
   useState<string[]>([]);
   const [goal, setGoal] = useState<Goal | null>(null);
+  const [journeyStyle, setJourneyStyle] = useState<JourneyStyle>('guided');
+  const [checklistDraft, setChecklistDraft] = useState('');
+  const [checklistEditing, setChecklistEditing] = useState<{ original: string; text: string } | null>(null);
+  const [checklistSaving, setChecklistSaving] = useState(false);
+  const [editingChecklistItems, setEditingChecklistItems] = useState(false);
+  const [completingSimpleMove, setCompletingSimpleMove] = useState(false);
+  const [assistingItem, setAssistingItem] = useState<string | null>(null);
+  const [assistance, setAssistance] = useState<{ item: string; result: MoveAssistance } | null>(null);
+  const [assistanceError, setAssistanceError] = useState<{ item: string; message: string } | null>(null);
   const [actions, setActions] = useState<Action[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [milestones, setMilestones] = useState<any[]>([]);
+  // A number tracker is owner-private and deliberately separate from milestone
+  // completion and Circle activity.  Missing migration never blocks YOUR PATH.
+  const [metricPreview, setMetricPreview] = useState<{
+    id: string; key: string; name: string; unit: string; target: number;
+    latest: number | null; loggedToday: boolean;
+  } | null>(null);
+
+  // Owner-only Path history. These entries are never exposed by Circle sharing.
+  // A Discovery converted to a goal keeps the actual experience and tools.
+  const [discoveryContext, setDiscoveryContext] = useState<DiscoveryGoalContext | null>(null);
+  const [showDiscoveryAllSteps, setShowDiscoveryAllSteps] = useState(false);
+  const [showDiscoveryWhy, setShowDiscoveryWhy] = useState(false);
+  const [discoveryAskOpen, setDiscoveryAskOpen] = useState(false);
+  const [discoveryQuestion, setDiscoveryQuestion] = useState('');
+  const [discoveryCoachBusy, setDiscoveryCoachBusy] = useState(false);
+  const [discoveryCoachTurns, setDiscoveryCoachTurns] = useState<Array<{
+    question: string; answer: string; resourceSearch?: string;
+  }>>([]);
+  const [showFullPath, setShowFullPath] = useState(false);
+  // Detailed Move/Coach/Schedule controls remain available, but no longer
+  // compete with the one-glance Path. Existing proposals stay visible.
+  const [showMoveDetails, setShowMoveDetails] = useState(false);
+  const [showProgressHistory, setShowProgressHistory] = useState(false);
+  const [pathSessions, setPathSessions] = useState<LivingPathActivity[]>([]);
+  const [pathProgress, setPathProgress] = useState<Array<{
+    id: string; entry_type: string; content: string; created_at: string | null; milestone_id: string | null; action_id?: string | null;
+    metadata?: {source?:string;elapsed_seconds?:number;distance_km?:number}|null;
+  }>>([]);
   const [timerRunning, setTimerRunning] = useState(false);
   const [moveStarted, setMoveStarted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -133,6 +527,80 @@ const [showCoachInput, setShowCoachInput] = useState(false);
   const [autoRoutine, setAutoRoutine] = useState(false);
   const [changingAutoRoutine, setChangingAutoRoutine] = useState(false);
   const [legacyScheduleUntracked, setLegacyScheduleUntracked] = useState(false);
+  useEffect(() => {
+    if (!goalId) return;
+    let alive = true;
+    setDiscoveryContext(null);
+    setDiscoveryCoachTurns([]);
+    setShowDiscoveryAllSteps(false);
+    const loadDiscoveryContext = async () => {
+      // Load private local copy immediately; Supabase events provide a
+      // cross-device copy if available. No third-party services or Circle reads.
+      try {
+        const cached = await AsyncStorage.getItem(discoveryGoalContextKey(goalId));
+        if (alive && cached) {
+          const context = normalizeDiscoveryGoalContext(JSON.parse(cached));
+          if (context) setDiscoveryContext(context);
+        }
+      } catch (error) { console.warn('Private Discovery cache unavailable:', error); }
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !alive) return;
+        const { data, error } = await supabase.from('events')
+          .select('metadata').eq('object_id', goalId).eq('user_id', user.id)
+          .eq('event_type', 'goal_created').order('created_at', { ascending: false }).limit(5);
+        if (error) return;
+        const entry = (data ?? []).find((row: any) => row.metadata?.source === 'discovery');
+        const context = normalizeDiscoveryGoalContext(entry?.metadata?.discovery_context);
+        if (context && alive) {
+          setDiscoveryContext(context);
+          void AsyncStorage.setItem(discoveryGoalContextKey(goalId), JSON.stringify(context)).catch(() => {});
+        }
+      } catch (error) { console.warn('Private Discovery Journey unavailable:', error); }
+    };
+    void loadDiscoveryContext();
+    return () => { alive = false; };
+  }, [goalId]);
+
+  const openDiscoverySearch = async (asImages = false) => {
+    const phrase = discoveryContext?.experience.resourceSearch?.trim();
+    if (!phrase) return;
+    const url = asImages
+      ? `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(phrase)}`
+      : `https://www.youtube.com/results?search_query=${encodeURIComponent(phrase)}`;
+    try { await Linking.openURL(url); }
+    catch { Alert.alert('Could not open search', 'Try again later. These links open search results, not verified tutorials.'); }
+  };
+
+  const askDiscoveryCoachFromPath = async () => {
+    const question = discoveryQuestion.trim();
+    if (!discoveryContext || !question || discoveryCoachBusy) return;
+    setDiscoveryCoachBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('goal-coach', {
+        body: {
+          mode: 'discovery-followup',
+          title: discoveryContext.title, idea: discoveryContext.idea,
+          category: discoveryContext.category,
+          question: question.slice(0, 700),
+          experience: discoveryContext.experience,
+          history: discoveryCoachTurns.slice(-5).map(({ question, answer }) => ({ question, answer })),
+        },
+      });
+      if (error || data?.error || typeof data?.reply?.answer !== 'string' || !data.reply.answer.trim()) {
+        throw new Error(data?.error || error?.message || 'Coach could not answer.');
+      }
+      setDiscoveryCoachTurns(turns => [...turns, {
+        question,
+        answer: String(data.reply.answer).slice(0, 2000),
+        resourceSearch: typeof data.reply.resourceSearch === 'string' ? data.reply.resourceSearch.slice(0, 220) : '',
+      }].slice(-8));
+      setDiscoveryQuestion('');
+    } catch (error: any) {
+      Alert.alert('Coach unavailable', error?.message || 'Your Current Move is safe. Try again.');
+    } finally { setDiscoveryCoachBusy(false); }
+  };
+
   // Older goals are opt-in, never silently switched to automatic progression.
   useEffect(() => {
     if (!goalId) return;
@@ -185,6 +653,8 @@ const [showCoachInput, setShowCoachInput] = useState(false);
   const [showGoalCardCoachOptions, setShowGoalCardCoachOptions] = useState(false);
   const [timerMinutes, setTimerMinutes] = useState('10');
   const [showMilestoneConfirmed, setShowMilestoneConfirmed] = useState(false);
+  // Shown only after an actual, user-confirmed milestone.
+  const [confirmedMilestoneTitle, setConfirmedMilestoneTitle] = useState('');
   const [reviewDeferredMilestoneId, setReviewDeferredMilestoneId] = useState<string | null>(null);
   const [coachMessage, setCoachMessage] = useState<string | null>(null);
   const [coachThinking, setCoachThinking] = useState(false);
@@ -204,6 +674,7 @@ const [adaptedCompletedSteps, setAdaptedCompletedSteps] = useState<number[]>([])
   // Coach suggestions are drafts until the user explicitly approves them.
   const [continuationDraft, setContinuationDraft] = useState<NewMoveDraft | null>(null);
   const [continuationNote, setContinuationNote] = useState('');
+  const [continuationDraftMessage, setContinuationDraftMessage] = useState('');
   const [continuationLoading, setContinuationLoading] = useState(false);
   const [continuationSaving, setContinuationSaving] = useState(false);
   const continuationSaveLock = useRef(false);
@@ -212,6 +683,7 @@ const [adaptedCompletedSteps, setAdaptedCompletedSteps] = useState<number[]>([])
   // new milestones instead of leaving the user at a dead end.
   const [pathDraft, setPathDraft] = useState<NewMilestoneDraft[] | null>(null);
   const [pathSummary, setPathSummary] = useState('');
+  const [draftCoachNote, setDraftCoachNote] = useState<{ index: number; text: string } | null>(null);
   const [pathScheduleAdvice, setPathScheduleAdvice] = useState<CoachScheduleAdvice | null>(null);
   const [pathSources, setPathSources] = useState<CoachEvidence[]>([]);
   const [showEvidence, setShowEvidence] = useState(false);
@@ -244,6 +716,11 @@ const [adaptedCompletedSteps, setAdaptedCompletedSteps] = useState<number[]>([])
   const [pathThinking, setPathThinking] = useState(false);
   const [pathSaving, setPathSaving] = useState(false);
   const [outcomeSaving, setOutcomeSaving] = useState(false);
+  // A finished goal remains achieved. Any extra finish result is recorded only
+  // after the person explicitly enters and saves it; no timer/HR data invented.
+  const [outcomeResultOpen, setOutcomeResultOpen] = useState(false);
+  const [outcomeResultDraft, setOutcomeResultDraft] = useState('');
+  const [outcomeResultSaving, setOutcomeResultSaving] = useState(false);
   const [pathError, setPathError] = useState<string | null>(null);
   const pathSaveLock = useRef(false);
   const [savingAdjustedMove, setSavingAdjustedMove] = useState(false);
@@ -274,6 +751,7 @@ if (workspaceMilestone?.id) {
   }
 }
     const aiResponse = await getGoalCoachResponse({
+      goalId: goalId,
       goalTitle: goal?.title ?? '',
       nextMoveTitle: displayedMoveTitle ?? '',
       nextMoveMinutes: displayedMoveMinutes ?? null,
@@ -354,6 +832,7 @@ if (!user) {
       'PROGRESS RECORDED:',
       aiResponse.recordedProgress
     );
+    setRefreshKey((n) => n + 1); // Refresh real saved Path Stones.
   }
 }
 if (aiResponse.suggestedCompletedSteps?.length) {
@@ -457,6 +936,7 @@ const startCoachListening = async () => {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          if (!goalId) return;
           const { error } = await supabase
             .from('goals')
             .delete()
@@ -467,6 +947,8 @@ const startCoachListening = async () => {
             return;
           }
 
+          const cleanup = await cancelGoalReminders(goalId);
+          if (cleanup.failed) console.warn('Goal deleted; some local reminders could not be cleared.');
           router.replace('/today' as any);
         },
       },
@@ -489,6 +971,8 @@ const archiveGoal = async () => {
     return;
   }
 
+  const cleanup = await cancelGoalReminders(goalId);
+  if (cleanup.failed) Alert.alert('Achievement archived', 'Some reminders could not be cleared on this device. Please check notification settings.');
   router.replace('/today' as any);
 };
 const journeyShareText = () => {
@@ -519,147 +1003,80 @@ const shareAchievement = async () => {
     Alert.alert('Could not share achievement');
   }
 };
-const keepGoalGoing = async () => {
-  if (!goal) return;
-
-  const { error } = await supabase
-    .from('goals')
-    .update({
-      status: 'active',
-      is_practice: true,
-    })
-    .eq('id', goal.id);
-
-  if (error) {
-    Alert.alert('Could not continue goal', error.message);
-    return;
-  }
-
-  router.replace('/today');
+// A reached summit must remain a permanent achievement. Continuing from it
+// always opens a NEW user-reviewed GOAL IT flow; never reactivate the old goal,
+// clone stale training milestones, or create a new commitment behind the scenes.
+const beginNextPath = () => {
+  if (!goal || goal.status !== 'completed') return;
+  router.push({
+    pathname: '/goal-it',
+    params: {
+      buildFromGoal: goal.title,
+      parentGoalId: goal.id,
+    },
+  } as any);
 };
-const renewGoal = async () => {
-  if (!goal) return;
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+const keepGoalGoing = () => beginNextPath();
+const renewGoal = () => beginNextPath();
 
-  if (!user) {
-    Alert.alert('Sign in required', 'Please sign in and try again.');
-    return;
-  }
-
-  // Create the new active goal
-  const { data: newGoal, error } = await supabase
-    .from('goals')
-    .insert({
+// Optional finish/result note, e.g., an actual 5K time or what was achieved.
+// This is not a simulated workout, inferred heart rate, or goal confirmation.
+const saveOutcomeResult = async () => {
+  const content = outcomeResultDraft.trim();
+  if (!goal || !goalId || goal.status !== 'completed' || !content || outcomeResultSaving) return;
+  setOutcomeResultSaving(true);
+  try {
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) throw authError ?? new Error('Sign in before saving your result.');
+    const { error: recordError } = await supabase.from('progress_entries').insert({
       user_id: user.id,
-      title: goal.title,
-      status: 'active',
-    })
-    .select()
-    .single();
-
-  if (error || !newGoal) {
-    Alert.alert(
-      'Could not renew goal',
-      error?.message || 'Please try again.'
-    );
-    return;
+      goal_id: goalId,
+      milestone_id: null,
+      action_id: null,
+      entry_type: 'result',
+      content: content.slice(0, 1200),
+      metadata: { source: 'user_confirmed_finish_result', recorded_at: new Date().toISOString() },
+    });
+    if (recordError) throw recordError;
+    setOutcomeResultDraft('');
+    setOutcomeResultOpen(false);
+    setRefreshKey(value => value + 1);
+    Alert.alert('Result saved', 'Your entry is preserved with this achieved goal.');
+  } catch (error: any) {
+    Alert.alert('Result not saved', error?.message ?? 'Please try again. Your achieved goal is unchanged.');
+  } finally {
+    setOutcomeResultSaving(false);
   }
-
-  // Get the old path
-  const { data: oldMilestones, error: oldMilestoneError } = await supabase
-    .from('milestones')
-    .select('*')
-    .eq('goal_id', goal.id)
-    .order('position', { ascending: true });
-
-  if (oldMilestoneError) {
-    Alert.alert('Could not renew path', oldMilestoneError.message);
-    return;
-  }
-
-  // Rebuild the path for the new goal
-  let newMilestones: any[] = [];
-
-  if (oldMilestones?.length) {
-    const milestoneRows = oldMilestones.map((milestone) => ({
-      user_id: user.id,
-      goal_id: newGoal.id,
-      title: milestone.title,
-      description: milestone.description ?? null,
-      weight: milestone.weight,
-      position: milestone.position,
-      status: milestone.position === 0 ? 'active' : 'pending',
-    }));
-
-    const { data, error: milestoneError } = await supabase
-      .from('milestones')
-      .insert(milestoneRows)
-      .select('id, position, title, status');
-
-    if (milestoneError) {
-      Alert.alert('Could not renew path', milestoneError.message);
-      return;
-    }
-
-    newMilestones = data ?? [];
-  }
-
-  const firstNewMilestone = [...newMilestones].sort(
-    (a, b) => a.position - b.position
-  )[0];
-
-  // Get the original first move
-  const { data: oldActions, error: oldActionError } = await supabase
-    .from('actions')
-    .select('*')
-    .eq('goal_id', goal.id)
-    .order('position', { ascending: true })
-    .limit(1);
-
-  if (oldActionError) {
-    Alert.alert('Could not renew next move', oldActionError.message);
-    return;
-  }
-
-  const oldFirstMove = oldActions?.[0];
-
-  // Recreate a fresh first move
-  if (oldFirstMove) {
-    const { error: actionError } = await supabase
-      .from('actions')
-      .insert({
-        user_id: user.id,
-        goal_id: newGoal.id,
-        milestone_id: firstNewMilestone?.id ?? null,
-        title: oldFirstMove.title,
-        status: 'pending',
-        estimated_minutes: oldFirstMove.estimated_minutes,
-        type: oldFirstMove.type,
-        position: 0,
-      });
-
-    if (actionError) {
-      Alert.alert('Could not renew next move', actionError.message);
-      return;
-    }
-  }
-
-  Alert.alert(
-    'Goal Renewed',
-    'A fresh active cycle is ready while this achievement stays in your history.',
-    [
-      {
-        text: 'OPEN NEW GOAL',
-        onPress: () => router.replace(`/goal/${newGoal.id}`),
-      },
-    ]
-  );
 };
+
+// Checklist task edits change only the pending Move, never achieved history.
+// The user decides which suggestions apply; nothing is silently completed.
+const saveChecklistItems = async (nextSteps: string[]) => {
+  if (!nextPending || !goalId || !goal || goalComplete || checklistSaving) return false;
+  if (!nextSteps.length) { Alert.alert('Keep one item', 'A checklist needs at least one action.'); return false; }
+  const cleaned = nextSteps.map(item => item.trim()).filter(Boolean).slice(0, 30);
+  if (cleaned.length !== nextSteps.length || new Set(cleaned.map(v => v.toLowerCase())).size !== cleaned.length) {
+    Alert.alert('Check the list', 'Remove blank or duplicate items before saving.'); return false;
+  }
+  setAssistance(null);
+  setChecklistSaving(true);
+  try {
+    const { data, error } = await supabase.from('actions').update({ steps: cleaned })
+      .eq('id', nextPending.id).eq('goal_id', goalId).eq('user_id', goal.user_id).eq('status', 'pending')
+      .select('id,steps').single();
+    if (error || !data?.id) throw error ?? new Error('The checklist could not be confirmed saved.');
+    setActions(current => current.map(action => action.id === nextPending.id ? { ...action, steps: cleaned } : action));
+    return true;
+  } catch (error: any) {
+    Alert.alert('Checklist not saved', error?.message ?? 'Try again.');
+    return false;
+  } finally { setChecklistSaving(false); }
+};
+
 const toggleNextMoveStep = async (step: string) => {
-  if (!nextPending) return;
+  if (!nextPending || goalComplete || checklistSaving || completingSimpleMove) return;
+  setChecklistSaving(true);
 
   const completedSteps = Array.isArray(nextPending.completed_steps)
     ? nextPending.completed_steps
@@ -671,18 +1088,23 @@ const toggleNextMoveStep = async (step: string) => {
     ? completedSteps.filter((item: string) => item !== step)
     : [...completedSteps, step];
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('actions')
     .update({
       completed_steps: updatedSteps,
     })
-    .eq('id', nextPending.id);
+    .eq('id', nextPending.id)
+    .eq('goal_id', nextPending.goal_id)
+    .eq('user_id', nextPending.user_id)
+    .select('id,completed_steps').single();
 
-  if (error) {
-    Alert.alert('Could not update step', error.message);
+  setChecklistSaving(false);
+  if (error || !data?.id) {
+    Alert.alert('Could not update step', error?.message ?? 'The save was not confirmed. Please try again.');
     return;
   }
 
+  setAssistance(null);
   setActions((current) =>
     current.map((action) =>
       action.id === nextPending.id
@@ -695,19 +1117,44 @@ const toggleNextMoveStep = async (step: string) => {
   );
 };
 
-const completeMove = async (actionId: string) => {
-  const { error: actionError } = await supabase
-    .from('actions')
-    .update({
-  status: 'completed',
-  completed_at: new Date().toISOString(),
-})
-    .eq('id', actionId);
+// User-selected context. Read-only assistance: never silently tick an item or
+// share its text with anyone in Circle. The recipient is selected separately.
+const askCoachAboutItem = async (item: string) => {
+  if (!goal || !goalId || !nextPending || goalComplete || assistingItem) return;
+  setAssistance(null);
+  setAssistanceError(null);
+  setAssistingItem(item);
+  try {
+    const result = await getMoveAssistance({
+      goalId, goalTitle: goal.title, moveTitle: nextPending.title,
+      item, completedItems: Array.isArray(nextPending.completed_steps) ? nextPending.completed_steps : [],
+    });
+    if (!result) { setAssistanceError({ item, message: 'Coach is unavailable right now. Your checklist has not changed.' }); return; }
+    setAssistance({ item, result });
+  } catch {
+    setAssistanceError({ item, message: 'Could not load help. Your progress and privacy settings are unchanged.' });
+  } finally { setAssistingItem(null); }
+};
 
-  if (actionError) {
-    Alert.alert('Could not complete move', actionError.message);
+const completeMove = async (actionId: string) => {
+  if (!nextPending || !goalId || actionId !== nextPending.id || completingSimpleMove || checklistSaving) return;
+  setCompletingSimpleMove(true);
+  try {
+    const { data, error: actionError } = await supabase
+      .from('actions')
+      .update({ status: 'completed', completed_at: new Date().toISOString() })
+      .eq('id', actionId)
+      .eq('goal_id', goalId)
+      .eq('user_id', nextPending.user_id)
+      .eq('status', 'pending')
+      .select('id').single();
+    if (actionError || !data?.id) throw actionError ?? new Error('This Move could not be confirmed.');
+  } catch (err: any) {
+    Alert.alert('Could not finish Move', err?.message ?? 'Please try again.');
+    setCompletingSimpleMove(false);
     return;
   }
+  setCompletingSimpleMove(false);
 
   const remainingPending = actions.filter(
   (action) =>
@@ -729,7 +1176,8 @@ if (upcomingMove) {
   )
 );
   setCoachMessage(
-    `Nice work. ${completedMove?.title ?? 'That move'} is complete. Next up: ${upcomingMove.title}`
+    confirmedMoveAcknowledgement({ goalTitle: goal?.title ?? '', pathStyle: journeyStyle,
+      moveTitle: completedMove?.title ?? 'Current Move', upcomingTitle: upcomingMove.title })
   );
 } else if (goalId) {  setActions((current) =>
     current.map((action) =>
@@ -740,8 +1188,12 @@ if (upcomingMove) {
   );
 
   setCoachMessage(
-    autoRoutine ? 'Next Move complete. The Coach will prepare your next routine action within this milestone.' : 'Next Move complete. Review the milestone or ask for another action when ready.'
+    confirmedMoveAcknowledgement({ goalTitle: goal?.title ?? '', pathStyle: journeyStyle,
+      moveTitle: completedMove?.title ?? 'Current Move', autoPrepare: autoRoutine })
   );
+  // A simple finite checklist does not need an automatic replacement task.
+  // The owner may review the real outcome or explicitly ask Coach for help.
+  if (journeyStyle === 'checklist') return;
   // Non-blocking: the user is free to leave. This never marks the milestone achieved.
   void ensureNextMoveReady(goalId).then((result) => {
     if (result.state === 'prepared' || result.state === 'ready') setRefreshKey((n) => n + 1);
@@ -755,14 +1207,14 @@ if (upcomingMove) {
 
   // The Next Move can be complete while its milestone and goal stay active.
   // Propose a new move in the same milestone; NEVER create it without consent.
-  const askCoachForContinuation = async () => {
+  const askCoachForContinuation = async (ownDraft?: NewMoveDraft) => {
     const activeMilestone = milestones.find((m) => m.status === 'active');
     if (!goalId || !goal || goal.status === 'completed' || !activeMilestone ||
         actions.some((a) => a.status === 'pending' && a.milestone_id === activeMilestone.id) || continuationLoading) return;
 
     setContinuationLoading(true);
     setContinuationError(null);
-    setContinuationDraft(null);
+    if (!ownDraft) { setContinuationDraft(null); setContinuationDraftMessage(''); }
     try {
       const { data: previousProgress, error: progressError } = await supabase
         .from('progress_entries')
@@ -789,8 +1241,9 @@ if (upcomingMove) {
         `Prior completed Next Moves: ${completedMoves.map((a) => a.title).join('; ') || 'none'}`,
         `Chosen recurring practice schedule: ${scheduleText}`,
         `Goal type: ${goal.is_practice ? 'ongoing practice' : 'finite outcome'}`,
-        'The user has completed a single action, NOT the milestone outcome or final goal.',
-        'Suggest ONE NEW, concrete Next Move to make continued progress in THIS milestone.',
+        'Recognize the specific completed action as a Path Stone. A planning action is not evidence of a finished run or achieved milestone.',
+        'Keep the praise proportionate to real evidence and the person’s experience. Do not promise shirts or prizes.',
+        'Suggest ONE NEW, concrete Current Move to make continued progress in THIS milestone.',
         'Return proposedMove as an object with title, minutes (null is fine), and 1-4 actionable steps.',
         'Do not repeat a completed move, change the schedule, mark completion, or insert a new action.',
         'Consider the recent progress_entries, especially blockers. Never encourage exercising through pain; for injury concerns prioritize recovery and appropriate professional assessment instead of additional running.',
@@ -801,7 +1254,10 @@ if (upcomingMove) {
       // returns proposedMove:null for a move that was just completed.
       const { data: response, error: continuationError } = await supabase.functions.invoke('goal-coach', {
         body: {
-          mode: 'continue-milestone', goalTitle: goal.title,
+          mode: 'continue-milestone', goalId, goalTitle: goal.title,
+          goalKind: goal.is_practice ? 'ongoing' : 'finite',
+          draftKind: ownDraft ? 'move' : null,
+          userDirection: ownDraft ? [ownDraft.title, ...ownDraft.steps, continuationNote.trim()].filter(Boolean).join('\n') : continuationNote.trim(),
           currentMilestone: activeMilestone.title,
           milestoneDescription: activeMilestone.description ?? '',
           completedMoves: completedMoves.map((move) => move.title),
@@ -831,11 +1287,12 @@ if (upcomingMove) {
         return;
       }
       // Reject a simple repeat of the last completed action.
-      if (completedMoves.some((move) => String(move.title).trim().toLowerCase() === title.toLowerCase())) {
+      if (completedMoves.some((move) => String(move.title).trim().toLowerCase() === (ownDraft?.title.trim() || title).toLowerCase())) {
         setContinuationError('The Coach repeated an earlier move. Add guidance and try again, or write your own.');
         return;
       }
-      setContinuationDraft({ title, steps, minutes: null });
+      setContinuationDraft({ title: ownDraft?.title.trim() || title, steps, minutes: null });
+      setContinuationDraftMessage(response?.message ?? 'Review the suggested Current Move before saving it.');
       setCoachMessage(response?.message ?? 'Review the suggested Next Move before saving it.');
     } catch (err) {
       console.error('Could not suggest next move:', err);
@@ -849,7 +1306,7 @@ if (upcomingMove) {
     const activeMilestone = milestones.find((m) => m.status === 'active');
     const title = continuationDraft?.title.trim() ?? '';
     if (!goalId || !goal || goal.status === 'completed' || !activeMilestone || !title ||
-        continuationSaveLock.current) return;
+        continuationLoading || continuationSaveLock.current) return;
     continuationSaveLock.current = true;
     setContinuationSaving(true);
     setContinuationError(null);
@@ -957,6 +1414,7 @@ if (upcomingMove) {
             'A goal outcome requires separate confirmation, never automatic completion.',
           ].join(' ');
       const plan = await getGoalProgramProposal({
+        goalId: goalId,
         goalTitle: goal.title,
         goalKind: ongoing ? 'ongoing' : 'finite',
         currentMilestone: latest?.title,
@@ -1037,6 +1495,7 @@ if (upcomingMove) {
         .limit(15);
       if (progressError) throw progressError;
       const result = await getQuickMoveProposal({
+        goalId: goalId,
         goalTitle: goal.title,
         userMessage: quickRequest.trim() || 'I have time now for one useful action.',
         activityMinutes: chosenMinutes,
@@ -1067,12 +1526,45 @@ if (upcomingMove) {
   const startManualMilestone = () => {
     setPathError(null);
     setPathSummary('Your own next milestone. Nothing is saved until you approve.');
+    setDraftCoachNote(null);
     setPathScheduleAdvice(null);
     setPathSources([]);
     setPathDraft([{ title: '', description: '', moves: [{ title: '', steps: [], minutes: null }] }]);
     setSelectedPathPhases([0]);
     setExpandedPathPhase(0);
     setShowPathContext(false);
+  };
+
+  // Build a draft around the user's milestone instead of rebuilding the entire Path.
+  const askCoachForMilestoneDraft = async (index: number) => {
+    const phase = pathDraft?.[index];
+    if (!phase?.title.trim() || !goal || !goalId || pathThinking || pathSaving) return;
+    setPathThinking(true);
+    setPathError(null);
+    try {
+      const {data: entries,error: progressError} = await supabase.from('progress_entries').select('entry_type,content,created_at').eq('goal_id',goalId).order('created_at',{ascending:false}).limit(15);
+      if (progressError) throw progressError;
+      const {data: response,error: coachError} = await supabase.functions.invoke('goal-coach', { body: {
+        mode: 'continue-milestone', goalId, goalTitle: goal.title,
+        goalKind: goal.is_practice ? 'ongoing' : 'finite', draftKind: 'milestone',
+        currentMilestone: phase.title.trim(), milestoneDescription: phase.description.trim(),
+        completedMoves: actions.filter(a=>a.status==='completed').slice(-12).map(a=>a.title), progressEntries: entries ?? [],
+        userDirection: [phase.title, phase.description, ...phase.moves.flatMap(move => [move.title, ...move.steps]), pathPreference].filter(Boolean).join('\n'),
+        userMessage: ['Develop this owner-written UNSAVED milestone and propose one useful first Move. Keep the milestone title and purpose. Do not mark any work complete or change the Path.', `Existing milestone titles: ${milestones.map(m=>m.title).join('; ')}`].join(' ')
+      }});
+      if (coachError || response?.error) throw coachError ?? new Error(String(response.error));
+      const proposed = response?.proposedMove;
+      const title = typeof proposed?.title === 'string' ? proposed.title.trim() : '';
+      const steps = Array.isArray(proposed?.steps) ? proposed.steps.filter((value: unknown): value is string => typeof value === 'string' && !!value.trim()).slice(0,5) : [];
+      if (!title || !steps.length || response?.milestoneReached) throw new Error('Coach did not return a usable draft. Your milestone is unchanged.');
+      setPathDraft(current => current?.map((item, i) => i === index && item === phase ? {
+        ...item, moves: [{title: item.moves[0]?.title.trim() || title, steps, minutes: null}, ...item.moves.slice(1)]
+      } : item) ?? null);
+      setPathSummary(typeof response.message === 'string' ? response.message : 'Review the suggested first Move. Nothing is saved yet.');
+      setShowPathSummary(true);
+      setDraftCoachNote({ index, text: typeof response.message === 'string' ? response.message : 'Review the suggested first Move. Nothing is saved yet.' });
+    } catch (err: any) { setPathError(err?.message || 'Coach is unavailable. Your milestone draft is unchanged.'); }
+    finally { setPathThinking(false); }
   };
 
   const editPathPhase = (index: number, updater: (phase: NewMilestoneDraft) => NewMilestoneDraft) => {
@@ -1212,9 +1704,14 @@ if (upcomingMove) {
         .eq('id', goalId).eq('status', 'active')
         .select('id').maybeSingle();
       if (finishError || !finished) throw finishError ?? new Error('This goal has already changed. Refresh and try again.');
+      // The achievement is saved in Supabase first; now stop its device-local
+      // repeating reminders, preserving the Path and its original WHEN choices.
+      const cleanup = await cancelGoalReminders(goalId);
       setPathDraft(null);
       setRefreshKey((value) => value + 1);
-      Alert.alert('GOAL’D IN ✓', 'You confirmed the real outcome. Your work and original plan remain in your history.');
+      Alert.alert('GOAL’D IN ✓', cleanup.failed
+        ? 'Your achievement is saved, but a reminder could not be cleared. Check the app’s notification settings if an old reminder returns.'
+        : 'Your achievement is saved and its reminders have been stopped. Find the Journey under ACHIEVED GOALS on TODAY.');
     } catch (err: any) {
       Alert.alert('Goal not updated', err?.message ?? 'Try again.');
     } finally {
@@ -1294,7 +1791,7 @@ if (upcomingMove) {
           return;
         }
 
-        const [goalRes, actionRes, milestoneRes] = await Promise.all([
+        const [goalRes, actionRes, milestoneRes, creationRes] = await Promise.all([
   supabase
     .from('goals')
     .select('*')
@@ -1315,6 +1812,12 @@ if (upcomingMove) {
     .eq('goal_id', goalId)
     .eq('user_id', user.id)
     .order('position', { ascending: true }),
+
+  // New goals carry a private, user-specific Path display choice. Existing
+  // goals stay unchanged; a missing event never guesses from a sensitive title.
+  supabase.from('events').select('metadata').eq('user_id', user.id)
+    .eq('event_type', 'goal_created').eq('object_id', goalId)
+    .order('created_at', { ascending: false }).limit(1),
 ]);
 
         if (goalRes.error || !goalRes.data) {
@@ -1324,6 +1827,11 @@ if (upcomingMove) {
           setMilestones([]);
         } else {
   setGoal(goalRes.data as Goal);
+  setAssistance(null);
+  setAssistanceError(null);
+  const styleFromEvent = (creationRes.data?.[0]?.metadata as any)?.goal_context?.path_style;
+  setJourneyStyle(styleFromEvent === 'checklist' ? 'checklist' :
+    styleFromEvent === 'ongoing' ? 'ongoing' : 'guided');
   setActions((actionRes.data || []) as Action[]);
   setMilestones(milestoneRes.data || []);
 }
@@ -1348,21 +1856,36 @@ useFocusEffect(
     let cancelled = false;
 
     const refreshActionProgress = async () => {
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      const userId = auth?.user?.id;
+      if (authError || !userId || cancelled) return;
       const { data, error } = await supabase
         .from('actions')
         .select('*')
         .eq('goal_id', goalId)
+        .eq('user_id', userId)
         .order('position', { ascending: true });
 
       if (error) {
         console.error('Could not refresh action progress:', error);
         return;
       }
-const { data: milestoneData, error: milestoneError } = await supabase
-  .from('milestones')
-  .select('*')
-  .eq('goal_id', goalId)
-  .order('position', { ascending: true });
+const [milestoneResult, progressResult, sessionResult] = await Promise.all([
+  supabase.from('milestones').select('*').eq('goal_id', goalId).eq('user_id', userId)
+    .order('position', { ascending: true }),
+  supabase.from('progress_entries')
+    .select('id,entry_type,content,created_at,milestone_id,action_id,metadata')
+    .eq('goal_id', goalId).eq('user_id', userId)
+    .order('created_at', { ascending: false }).limit(100),
+  supabase.from('activity_sessions')
+    .select('id,status,action_id,milestone_id,ended_at,metrics')
+    .eq('goal_id', goalId).eq('user_id', userId).eq('status', 'completed')
+    .order('ended_at', { ascending: false }).limit(100),
+]);
+const { data: milestoneData, error: milestoneError } = milestoneResult;
+if (progressResult.error) console.warn('Could not load private Path history:', progressResult.error.message);
+// A missing activity_sessions migration must not break the journey itself.
+if (sessionResult.error) console.warn('Saved activity sessions unavailable:', sessionResult.error.message);
 
 if (milestoneError) {
   console.error('Could not refresh milestones:', milestoneError);
@@ -1370,6 +1893,8 @@ if (milestoneError) {
      if (!cancelled) {
   setActions((data ?? []) as Action[]);
   setMilestones(milestoneData ?? []);
+  setPathProgress((progressResult.data ?? []) as typeof pathProgress);
+  setPathSessions((sessionResult.data ?? []) as LivingPathActivity[]);
 }
     };
 
@@ -1378,7 +1903,7 @@ if (milestoneError) {
     return () => {
       cancelled = true;
     };
-  }, [goalId])
+  }, [goalId, refreshKey])
 );
   useEffect(() => {
     if (!timerRunning) return;
@@ -1422,6 +1947,13 @@ const displayedMoveMinutes =
 const displayedMoveSteps =
   adaptedMove?.steps ??
   (Array.isArray(nextPending?.steps) ? nextPending.steps : []);
+const displayedMoveTiming = getMoveTimingPolicy({
+  goalTitle: String(goal?.title ?? ''),
+  milestoneTitle: String(workspaceMilestone?.title ?? ''),
+  nextMoveTitle: String(displayedMoveTitle ?? ''),
+  steps: displayedMoveSteps,
+  estimatedMinutes: displayedMoveMinutes ?? null,
+});
  const preparedWorkoutPreview = prepareWorkout(displayedMoveSteps);
  // Reminder deep link resolves the CURRENT action on the device (not a stale
  // action frozen at the time the weekly reminder was scheduled).
@@ -1451,6 +1983,7 @@ const displayedMoveSteps =
   const savedCompletedSteps = Array.isArray(nextPending?.completed_steps)
   ? nextPending.completed_steps
   : [];
+const checklistSteps: string[] = Array.isArray(nextPending?.steps) ? nextPending.steps : [];
 
 const unfinishedDisplayedSteps = displayedMoveSteps.filter(
   (step: string, index: number) => {
@@ -1485,6 +2018,7 @@ const requestMilestoneReview = (milestone: { id: string; title: string }) => {
         onPress: async () => {
           try {
             await confirmMilestone(milestone.id);
+            setConfirmedMilestoneTitle(milestone.title);
             setReviewDeferredMilestoneId(null);
             setRefreshKey((current) => current + 1);
             setShowMilestoneConfirmed(true);
@@ -1514,14 +2048,67 @@ const displayedMoveProgress =
 const completedMilestones = milestones.filter(
   (m) => m.status === 'completed'
 ).length;
+// The Path tells the truth about achieved OUTCOMES, not merely checked-off work.
+// Coach proposals aren't counted here until the user actually approves/saves them.
+const pathCurrent = activeForNextMove ??
+  (readyToReviewMilestone && readyToReviewMilestone.status !== 'completed' ? readyToReviewMilestone : null);
+const pathCurrentIndex = pathCurrent ? milestones.findIndex((m) => m.id === pathCurrent.id) : -1;
+const pathLastAchieved = [...milestones].reverse().find((m) => m.status === 'completed') ?? null;
+const pathUpcoming = pathCurrentIndex >= 0
+  ? milestones.slice(pathCurrentIndex + 1).find((m) => m.status !== 'completed')
+  : milestones.find((m) => m.status !== 'completed' && m.id !== pathCurrent?.id);
+const pathCurrentActions = pathCurrent ? actions.filter((a) => a.milestone_id === pathCurrent.id) : [];
+const pathFinishedMoves = pathCurrentActions.filter((a) => a.status === 'completed').length;
+const pathReadyForReview = !!pathCurrent && readyToReviewMilestone?.id === pathCurrent.id;
+// A step is an instruction, not a claim that the entire Move or milestone is done.
+const pathNextChecklistStep = nextPending?.milestone_id === pathCurrent?.id
+  ? unfinishedDisplayedSteps[0] ?? null : null;
+// Most recent progress is a private record. It must never be mistaken for a confirmed milestone.
+const pathLatestRecorded = pathProgress[0] ?? null;
+// Keep the compact number preview fresh when returning from a weigh-in.
+useFocusEffect(useCallback(() => {
+  if (!goalId) return;
+  let current = true;
+  const readNumber = async () => {
+    try {
+      const { data: metrics, error: metricsError } = await supabase.from('goal_metrics')
+        .select('id,metric_key,name,unit,target_value')
+        .eq('goal_id', goalId).order('created_at', { ascending: true });
+      if (metricsError || !current) return; // Older installations without SQL remain usable.
+      const chosen = metrics?.find((m) => m.metric_key === 'weight') ?? metrics?.[0];
+      if (!chosen) { if (current) setMetricPreview(null); return; }
+      const { data: entries } = await supabase.from('goal_measurements')
+        .select('entry_date,value').eq('metric_id',chosen.id)
+        .order('entry_date',{ascending:false}).limit(1);
+      const latest = entries?.[0] ?? null;
+      const local = new Date();
+      const today = `${local.getFullYear()}-${String(local.getMonth()+1).padStart(2,'0')}-${String(local.getDate()).padStart(2,'0')}`;
+      if (current) setMetricPreview({ id: chosen.id, key: chosen.metric_key,
+        name: chosen.name, unit: chosen.unit, target: Number(chosen.target_value),
+        latest: latest ? Number(latest.value) : null, loggedToday: latest?.entry_date === today });
+    } catch (error) { console.warn('Private number preview unavailable:',error); }
+  };
+  void readNumber();
+  return () => { current = false; };
+}, [goalId]));
+const goToNumberTracker = () => {
+  if (!goalId) return;
+  const isWeight = /\b(weight|weigh|pounds|lbs?|kilograms?|kg)\b|lose.*(lb|pound|weight)/i.test(goal?.title ?? '');
+  router.push({ pathname: '/goal/measure/[id]', params: { id: String(goalId),
+    ...(isWeight ? { metric: 'weight' } : {}) } } as any);
+};
+const openPathBlocker = () => {
+  if (!pathCurrent?.id) return;
+  // Opens the existing private progress form, preselecting BLOCKER.
+  // No note or Circle message is created until the user explicitly saves/sends it.
+  router.push({ pathname: '/goal/milestone/[milestoneId]', params: {
+    milestoneId: String(pathCurrent.id), openProgress: 'blocker',
+  } } as any);
+};
 
-// Show REAL milestone completion on the main goal ring, not checklist
-// progress. A finished workout/Next Move is not a finished 5K goal.
-// The final achieved outcome is its own checkpoint after the milestones.
-// This prevents an unconfirmed goal from showing a misleading 99%.
-// A progress ring reports actual completed stages, never a fabricated
-// percentage of the goal's final outcome. The existing 100% achieved
-// state remains reserved for user-confirmed completion.
+
+// Only user-confirmed milestones and actual goal outcomes count as achieved.
+// A completed Move or partially checked checklist never implies a goal percentage.
   function addSelectedTimeFromDate(date: Date) {
     if (activeReminderDay === null) return;
     const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
@@ -1608,6 +2195,10 @@ const completedMilestones = milestones.filter(
 
   async function saveMoveSchedule() {
     if (!goalId || savingReminder) return;
+    if (!goal || goal.status !== 'active' || goal.completed_at || goal.archived_at) {
+      Alert.alert('Goal already achieved', 'This Path is no longer active. No new reminders were scheduled.');
+      return;
+    }
     const dayTimes = cleanDayTimes(editingDayTimes);
     if (dayTimes.length === 0 || dayTimes.some((item) => item.times.length === 0)) {
       Alert.alert('Choose a time', 'Select at least one time for each chosen day.');
@@ -1713,7 +2304,7 @@ const completedMilestones = milestones.filter(
   if (loading) return <View style={s.center}><ActivityIndicator color="#F0D06A" /></View>
   if (error) return (
     <View style={s.page}>
-      <ScrollView contentContainerStyle={s.scroll}>
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <Pressable style={s.backButton} onPress={() => router.back()}><Text style={s.backText}>← BACK</Text></Pressable>
         <View style={s.errorCard}><Text style={s.errorTitle}>Could not load</Text><Text style={s.errorCopy}>{error}</Text></View>
       </ScrollView>
@@ -1723,141 +2314,603 @@ const completedMilestones = milestones.filter(
 
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
-      <ScrollView contentContainerStyle={s.scroll}>
+      <KeyboardModalBody typingBar>
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
         <Pressable style={s.backButton} onPress={() => router.back()}><Text style={s.backText}>← BACK</Text></Pressable>
 
         <Text style={s.brand}>GOAL'D IN</Text>
 
+        {/* V3: one glance = destination, current milestone, and one next action.
+            No circular stage/percentage display for inherently qualitative goals. */}
         <View style={s.hero}>
-            <Pressable
-  onPress={() => {
-    Alert.alert(
-      'Goal Options',
-      undefined,
-      [
-        {
-          text: 'Delete Goal',
-          style: 'destructive',
-          onPress: deleteGoal,
-        },
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-      ]
-    );
-  }}
-  style={{
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    zIndex: 10,
-  }}
->
-  <Text
-    style={{
-      color: '#D8B24A',
-      fontSize: 24,
-      fontWeight: '900',
-      letterSpacing: 2,
-    }}
-  >
-    •••
-  </Text>
-</Pressable>
-          <Text style={s.eyebrow}>
-  {isPractice
-    ? 'ONGOING PRACTICE'
-    : goalComplete
-      ? 'GOAL COMPLETE ✓'
-      : !nextPending
-        ? 'MILESTONE REVIEW'
-        : 'ACTIVE GOAL'}
-</Text>
-          <Text style={s.title}>{goal?.title}</Text>
-          {isPractice ? (
-  <View
-    style={{
-      width: 100,
-      height: 100,
-      alignItems: 'center',
-      justifyContent: 'center',
-    }}
-  >
-    <Text
-      style={{
-        color: '#D8B24A',
-        fontSize: 72,
-        fontWeight: '700',
-        lineHeight: 80,
-      }}
-    >
-      ∞
-    </Text>
-
-    <Text
-      style={{
-        color: '#D8B24A',
-        fontSize: 9,
-        fontWeight: '900',
-        letterSpacing: 1,
-        textAlign: 'center',
-      }}
-    >
-      ONGOING PRACTICE
-    </Text>
-  </View>
-) : (
-  <GoalStageRing
-    completed={completedMilestones}
-    total={milestones.length}
-    achieved={goalComplete}
-    size={104}
-  />
-)}
-          <Text style={s.subtitle}>{goal?.title || ''}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Goal options"
+            onPress={() => Alert.alert('Goal Options', undefined, [
+              { text: 'Delete Goal', style: 'destructive', onPress: deleteGoal },
+              { text: 'Cancel', style: 'cancel' },
+            ])}
+            style={{ position: 'absolute', top: -3, right: 0, paddingHorizontal: 12, paddingVertical: 5, zIndex: 10 }}>
+            <Text style={{ color: '#E9C568', fontSize: 23, fontWeight: '900', letterSpacing: 2 }}>•••</Text>
+          </Pressable>
+          <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 11, letterSpacing: 1.3, marginBottom: 8 }}>YOUR DESTINATION</Text>
+          <Text style={[s.title, { paddingRight: 38, marginBottom: 5, fontSize: 24, lineHeight: 30 }]}>{goal?.title}</Text>
+          <Text style={{ color: '#BEB3A0', fontSize: 13, lineHeight: 19 }}>
+            {goalComplete ? 'Outcome confirmed by you · Your journey is preserved'
+              : isPractice ? 'An ongoing practice · No artificial finish line'
+              : 'Your destination stays clear. The route can change.'}
+          </Text>
         </View>
-        {goal && milestones.length > 0 && (
-          <View style={{ marginTop: 14, marginBottom: 10, marginHorizontal: 16, padding: 16, backgroundColor: '#171510', borderRadius: 18, borderWidth: 1, borderColor: '#4B3D25', gap: 12 }}>
-            <Text style={{ color: '#D8B24A', fontSize: 11, fontWeight: '900', letterSpacing: 1.8 }}>THE JOURNEY</Text>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 19, fontWeight: '900' }}>
-                  {completedMilestones} stage{completedMilestones === 1 ? '' : 's'} behind you
+        {discoveryContext && (
+          <View style={{ marginBottom: 14, padding: 16, borderRadius: 18, backgroundColor: '#17140F',
+            borderWidth: 1, borderColor: '#A5853F', gap: 11 }}>
+            <Text style={{ color: '#E9C568', fontSize: 11, fontWeight: '900', letterSpacing: 1.4 }}>
+              FROM DISCOVERY · YOUR CURRENT MOVE
+            </Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 19, fontWeight: '900', lineHeight: 25 }}>
+              LET'S EXPERIENCE IT
+            </Text>
+            {!!discoveryContext.experience.invitation && (
+              <Text style={{ color: '#E0D8C7', fontSize: 14, lineHeight: 21 }}>
+                {discoveryContext.experience.invitation}
+              </Text>
+            )}
+            {!!discoveryContext.experience.tools.length && (
+              <View style={{ gap: 5 }}>
+                <Text style={{ color: '#E9C568', fontSize: 11, fontWeight: '900' }}>WHAT YOU NEED</Text>
+                {discoveryContext.experience.tools.map((tool, index) => (
+                  <Text key={`${index}-${tool}`} style={{ color: '#DDD4C1', fontSize: 13, lineHeight: 19 }}>• {tool}</Text>
+                ))}
+              </View>
+            )}
+            <Text style={{ color: '#E9C568', fontSize: 11, fontWeight: '900' }}>HOW TO START</Text>
+            {(showDiscoveryAllSteps
+              ? discoveryContext.experience.steps
+              : discoveryContext.experience.steps.slice(0, 2)
+            ).map((step, index) => (
+              <Text key={`${index}-${step}`} style={{ color: '#F4EEE4', fontSize: 14, lineHeight: 21 }}>
+                {index + 1}. {step}
+              </Text>
+            ))}
+            {discoveryContext.experience.steps.length > 2 && (
+              <Pressable accessibilityRole="button" onPress={() => setShowDiscoveryAllSteps(open => !open)}
+                style={{ paddingVertical: 9 }}>
+                <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 12 }}>
+                  {showDiscoveryAllSteps ? 'SHOW LESS ↑' : `SHOW ALL ${discoveryContext.experience.steps.length} STEPS ↓`}
                 </Text>
-                <Text style={{ color: '#BDBDBD', fontSize: 12, marginTop: 5 }} numberOfLines={2}>
-                  {goalComplete ? 'You reached your finish line.' : activeForNextMove?.title ?? 'Your next chapter is ready to plan.'}
+              </Pressable>
+            )}
+            {showDiscoveryAllSteps && !!discoveryContext.experience.safetyNote && (
+              <View style={{ gap: 4 }}>
+                <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 11 }}>KEEP IN MIND</Text>
+                <Text style={{ color: '#D2C8B5', fontSize: 13, lineHeight: 19 }}>
+                  {discoveryContext.experience.safetyNote}
                 </Text>
               </View>
-              <Text style={{ color: '#D8B24A', fontSize: 28, marginLeft: 10 }}>✦</Text>
+            )}
+            {!!discoveryContext.experience.resourceLinks?.length && (
+              <View style={{ gap: 7 }}>
+                <Text style={{ color: '#E9C568', fontSize: 11, fontWeight: '900' }}>REAL-WORLD RESOURCES</Text>
+                {discoveryContext.experience.resourceLinks.map((resource, index) => (
+                  <Pressable key={`${index}-${resource.url}`} accessibilityRole="link"
+                    onPress={() => void Linking.openURL(resource.url).catch(() =>
+                      Alert.alert('Could not open the directory', 'Try searching JustServe.org directly.'))}
+                    style={{ padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#937437' }}>
+                    <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 12 }}>{resource.title.toUpperCase()} ↗</Text>
+                  </Pressable>
+                ))}
+                <Text style={{ color: '#968D7E', fontSize: 11 }}>An external directory, not a confirmed placement. Verify current listings and requirements with the organizer.</Text>
+              </View>
+            )}
+            {!!discoveryContext.experience.resourceSearch && (
+              <View style={{ gap: 7 }}>
+                <Text style={{ color: '#E9C568', fontSize: 11, fontWeight: '900' }}>EXAMPLES & GUIDES</Text>
+                <Text style={{ color: '#BEB5A6', fontSize: 12, lineHeight: 17 }}>
+                  Search: {discoveryContext.experience.resourceSearch}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable onPress={() => void openDiscoverySearch()}
+                    accessibilityRole="button" style={{ flex: 1, borderWidth: 1, borderColor: '#937437', borderRadius: 10, padding: 12, alignItems: 'center' }}>
+                    <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 12 }}>FIND VIDEOS ↗</Text>
+                  </Pressable>
+                  <Pressable onPress={() => void openDiscoverySearch(true)}
+                    accessibilityRole="button" style={{ flex: 1, borderWidth: 1, borderColor: '#937437', borderRadius: 10, padding: 12, alignItems: 'center' }}>
+                    <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 12 }}>SEE EXAMPLES ↗</Text>
+                  </Pressable>
+                </View>
+                <Text style={{ color: '#968D7E', fontSize: 11 }}>Search results, not verified tutorials.</Text>
+              </View>
+            )}
+            {!!discoveryContext.whyYou && (
+              <View>
+                <Pressable accessibilityRole="button" onPress={() => setShowDiscoveryWhy(open => !open)}
+                  style={{ paddingVertical: 6 }}>
+                  <Text style={{ color: '#E9C568', fontWeight: '800', fontSize: 12 }}>
+                    {showDiscoveryWhy ? 'HIDE WHY THIS FITS ↑' : 'WHY THIS FITS YOUR JOURNEY ↓'}
+                  </Text>
+                </Pressable>
+                {showDiscoveryWhy && (
+                  <Text style={{ color: '#D2C8B5', fontSize: 13, lineHeight: 19 }}>{discoveryContext.whyYou}</Text>
+                )}
+              </View>
+            )}
+            {!goalComplete && !!nextPending && milestones.length === 0 && (
+              <Pressable accessibilityRole="button" onPress={() => void openPreparedWorkspace()}
+                style={{ backgroundColor: '#E8C267', paddingVertical: 15, borderRadius: 12, alignItems: 'center' }}>
+                <Text style={{ color: '#141009', fontWeight: '900', fontSize: 14 }}>OPEN CURRENT MOVE →</Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" onPress={() => setDiscoveryAskOpen(open => !open)}
+              style={{ paddingVertical: 9, alignItems: 'center' }}>
+              <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 13 }}>
+                {discoveryAskOpen ? 'CLOSE COACH ↑' : 'ASK YOUR COACH ↓'}
+              </Text>
+            </Pressable>
+            {discoveryAskOpen && (
+              <View style={{ gap: 9 }}>
+                <Text style={{ color: '#CFC4B1', fontSize: 12, lineHeight: 18 }}>
+                  Ask about materials, alternatives, instructions or what to try next.
+                </Text>
+                {discoveryCoachTurns.map((turn, i) => (
+                  <View key={`${i}-${turn.question}`} style={{ backgroundColor: '#242015', padding: 10, borderRadius: 10, gap: 5 }}>
+                    <Text style={{ color: '#E9C568', fontSize: 12 }}>YOU: {turn.question}</Text>
+                    <Text style={{ color: '#F2EBDC', fontSize: 13, lineHeight: 19 }}>{turn.answer}</Text>
+                    {!!turn.resourceSearch && (
+                      <Text style={{ color: '#B2A68E', fontSize: 11 }}>You can search: {turn.resourceSearch}</Text>
+                    )}
+                  </View>
+                ))}
+                <TextInput multiline value={discoveryQuestion} onChangeText={setDiscoveryQuestion}
+                  placeholder="What would you like to know or try?" placeholderTextColor="#8E887F"
+                  style={{ borderWidth: 1, borderColor: '#6B552F', borderRadius: 10, padding: 12,
+                    color: '#FFFFFF', minHeight: 56, fontSize: 14 }} />
+                <Pressable accessibilityRole="button" disabled={discoveryCoachBusy || !discoveryQuestion.trim()}
+                  onPress={() => void askDiscoveryCoachFromPath()}
+                  style={{ borderWidth: 1, borderColor: '#E9C568', borderRadius: 10, padding: 12, alignItems: 'center',
+                    opacity: discoveryCoachBusy || !discoveryQuestion.trim() ? 0.6 : 1 }}>
+                  <Text style={{ color: '#E9C568', fontWeight: '900' }}>
+                    {discoveryCoachBusy ? 'COACH IS THINKING...' : 'ASK →'}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )}
+        {goal && journeyStyle !== 'checklist' && (!discoveryContext || !!metricPreview) && (
+          <Pressable onPress={goToNumberTracker} accessibilityRole="button"
+            accessibilityLabel={metricPreview ? `Open ${metricPreview.name} number tracker` : 'Set up a number tracker for this goal'}
+            style={{ marginBottom: 13, borderRadius: 14, padding: 13, marginHorizontal: 0,
+              borderWidth: 1, borderColor: '#63512D', backgroundColor: '#181610', gap: 7 }}>
+            <View style={{ flexDirection:'row', alignItems:'center', justifyContent:'space-between' }}>
+              <Text style={{ color:'#EBD08B', fontSize:11, fontWeight:'900', letterSpacing:1 }}>
+                {metricPreview ? `${metricPreview.name.toUpperCase()} · NUMBER TRACKER` :
+                  /\b(weight|weigh|pounds|lbs?|kg)\b|lose.*weight/i.test(goal.title) ? 'WEIGHT GOAL · DAILY TRACKER' : 'NUMBER TARGET · OPTIONAL'}
+              </Text>
+              <Text style={{ color:'#EAC367', fontSize:16 }}>→</Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 5 }}>
-              {milestones.slice(0, 8).map((stage, index) => (
-                <View key={String(stage.id ?? index)} style={{ flex: 1, height: 6, borderRadius: 10,
-                  backgroundColor: stage.status === 'completed' ? '#D8B24A' : stage.status === 'active' ? '#847246' : '#34312D' }} />
-              ))}
+            {metricPreview ? (
+              <>
+                <Text style={{ color:'#F7F0DF', fontWeight:'900', fontSize:16 }}>
+                  {metricPreview.latest != null ? `${metricPreview.latest} ${metricPreview.unit}` : 'Log your first reading'}
+                  <Text style={{ color:'#BFB4A0', fontWeight:'500', fontSize:12 }}>  · Target: {metricPreview.target} {metricPreview.unit}</Text>
+                </Text>
+                <Text style={{ color:'#BFB4A0', fontSize:12 }}>
+                  {metricPreview.loggedToday ? 'Today’s reading saved · View your trend' : `Log today's ${metricPreview.name.toLowerCase()} · See your trend`}
+                </Text>
+              </>
+            ) : (
+              <Text style={{ color:'#D2C6B0', fontSize:13 }}>
+                {/\b(weight|weigh|pounds|lbs?|kg)\b|lose.*weight/i.test(goal.title)
+                  ? 'Record your weight when you choose. See your target and real trend.'
+                  : 'Track weight, savings, distance, or another measurable result.'}
+              </Text>
+            )}
+          </Pressable>
+        )}
+        {goal && nextPending && !goalComplete && (
+          <WhatCanHelp subject={`${goal.title} — ${nextPending.title}`} contextKind="move" goalId={goalId} />
+        )}
+        {goal && milestones.length > 0 && (
+          <View style={{ marginBottom: 13, padding: 14, borderRadius: 18,
+            borderWidth: 1, borderColor: '#7A5B2B', backgroundColor: '#14110D', gap: 12 }}>
+            {journeyStyle === 'checklist' ? (
+              <View style={{ gap: 12, padding: 4 }}>
+                <Text style={{ color: '#EBC576', fontSize: 12, fontWeight: '900', letterSpacing: 1.5 }}>
+                  YOUR CHECKLIST
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <Text style={{ flex: 1, color: '#F3E7D0', fontSize: 16, fontWeight: '800', lineHeight: 23 }}>
+                    One thing at a time.
+                  </Text>
+                  {!goalComplete && <Pressable accessibilityRole="button"
+                    accessibilityState={{ expanded: editingChecklistItems }}
+                    onPress={() => setEditingChecklistItems(value => !value)}
+                    style={{ paddingHorizontal: 8, paddingVertical: 8 }}>
+                    <Text style={{ color: '#D8C39A', fontSize: 11, fontWeight: '900' }}>
+                      {editingChecklistItems ? 'DONE EDITING' : 'EDIT LIST'}
+                    </Text>
+                  </Pressable>}
+                </View>
+                <Text style={{ color: '#BFB3A1', fontSize: 13, lineHeight: 20 }}>
+                  Tap a task when you have handled it. Nothing else is marked finished.
+                </Text>
+                {nextPending && checklistSteps.length > 0 ? (
+                  <>
+                    <Text style={{ color: '#E5C275', fontSize: 12, fontWeight: '800' }}>
+                      {checklistSteps.filter(step => Array.isArray(nextPending.completed_steps) && nextPending.completed_steps.includes(step)).length} of {checklistSteps.length} checked
+                    </Text>
+                    {checklistSteps.map((step, i) => {
+                      const checked = Array.isArray(nextPending.completed_steps) && nextPending.completed_steps.includes(step);
+                      return <View key={`${i}-${step}`} style={{ borderTopWidth: 1, borderTopColor: '#3C352A', paddingTop: 11 }}>
+                        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }}
+                          disabled={goalComplete} onPress={() => void toggleNextMoveStep(step)}
+                          style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 11, paddingVertical: 4 }}>
+                          <Text style={{ color: checked ? '#EBC576' : '#F0E1C3', fontSize: 21 }}>{checked ? '☑' : '☐'}</Text>
+                          <Text style={{ flex: 1, color: checked ? '#C5BBAA' : '#F4EDE0', fontSize: 14, lineHeight: 21,
+                            textDecorationLine: checked ? 'line-through' : 'none' }}>{step}</Text>
+                        </Pressable>
+                        {!checked && !goalComplete && (
+                          <View style={{ paddingLeft: 34, gap: 6 }}>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
+                              <Pressable accessibilityRole="button" accessibilityLabel={`Ask Coach how to handle: ${step}`}
+                                disabled={!!assistingItem} onPress={() => void askCoachAboutItem(step)} style={{ paddingVertical: 8 }}>
+                                <Text style={{ color: '#E7C882', fontSize: 11, fontWeight: '900' }}>
+                                  {assistingItem === step ? 'COACH THINKING...' : 'ASK COACH →'}
+                                </Text>
+                              </Pressable>
+                              {!!goalId && <Pressable accessibilityRole="button"
+                                accessibilityLabel={`Ask someone for help with: ${step}`}
+                                onPress={() => router.push({ pathname: '/circle', params: {
+                                  shareGoalId: goalId, shareKind: 'help', shareMove: step,
+                                }} as any)} style={{ paddingVertical: 8 }}>
+                                <Text style={{ color: '#CBB680', fontSize: 11, fontWeight: '800' }}>ASK FOR HELP →</Text>
+                              </Pressable>}
+                            </View>
+                            {assistance?.item === step && (
+                              <View style={{ borderColor: '#665536', borderWidth: 1, borderRadius: 12,
+                                padding: 12, backgroundColor: '#211C15', gap: 9 }}>
+                                <Text style={{ color: '#E7C67D', fontWeight: '900', fontSize: 11 }}>COACH · OPTIONAL HELP</Text>
+                                <Text style={{ color: '#F2E9DC', lineHeight: 20, fontSize: 13 }}>{assistance.result.guidance}</Text>
+                                {assistance.result.suggestedActions.map((action, actionIndex) => (
+                                  <Text key={`${actionIndex}-${action}`} style={{ color: '#D8CFBD', lineHeight: 19, fontSize: 13 }}>
+                                    • {action}
+                                  </Text>
+                                ))}
+                                <Pressable onPress={() => void openPreparedWorkspace()} style={{ paddingVertical: 6 }}>
+                                  <Text style={{ color: '#E7C67D', fontWeight: '900', fontSize: 11 }}>OPEN WORKSPACE & TOOLS →</Text>
+                                </Pressable>
+                                <Pressable onPress={() => setAssistance(null)} style={{ paddingVertical: 4 }}>
+                                  <Text style={{ color: '#B9AD98', fontWeight: '800', fontSize: 11 }}>CLOSE SUGGESTION</Text>
+                                </Pressable>
+                                <Text style={{ color: '#968A77', fontSize: 11, lineHeight: 16 }}>
+                                  Suggestions only. Nothing is checked, recorded, sent, or changed.
+                                </Text>
+                              </View>
+                            )}
+                            {assistanceError?.item === step && assistingItem === null && !assistance && (
+                              <Text style={{ color: '#C3B6A2', fontSize: 11 }}>{assistanceError.message}</Text>
+                            )}
+                          </View>
+                        )}
+                        {!checked && !goalComplete && editingChecklistItems && (
+                          <View style={{ paddingLeft: 34 }}>
+                            {checklistEditing?.original === step ? (
+                              <View style={{ gap: 8, paddingVertical: 8 }}>
+                                <TextInput value={checklistEditing.text} maxLength={220}
+                                  onChangeText={text => setChecklistEditing({ original: step, text })}
+                                  accessibilityLabel="Edit checklist item"
+                                  style={{ color: '#F4EBDD', borderWidth: 1, borderColor: '#79633E', borderRadius: 10, padding: 10 }} />
+                                <View style={{ flexDirection: 'row', gap: 16 }}>
+                                  <Pressable disabled={checklistSaving || !checklistEditing.text.trim()}
+                                    onPress={async () => {
+                                      const ok = await saveChecklistItems(checklistSteps.map(item =>
+                                        item === step ? (checklistEditing?.text.trim() || step) : item));
+                                      if (ok) setChecklistEditing(null);
+                                    }}>
+                                    <Text style={{ color: '#E7C16C', fontWeight: '900' }}>SAVE CHANGE</Text>
+                                  </Pressable>
+                                  <Pressable onPress={() => setChecklistEditing(null)}><Text style={{ color: '#B6AB9C' }}>CANCEL</Text></Pressable>
+                                </View>
+                              </View>
+                            ) : (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+                                <Pressable onPress={() => setChecklistEditing({ original: step, text: step })}
+                                  style={{ paddingVertical: 6 }}>
+                                  <Text style={{ color: '#AFA28A', fontSize: 11, fontWeight: '800' }}>EDIT ITEM</Text>
+                                </Pressable>
+                                {checklistSteps.length > 1 && (
+                                  <Pressable onPress={() => Alert.alert('Remove checklist item?', step, [
+                                    { text: 'Keep', style: 'cancel' },
+                                    { text: 'Remove', style: 'destructive', onPress: () => void saveChecklistItems(checklistSteps.filter(item => item !== step)) },
+                                  ])} style={{ paddingVertical: 6 }}>
+                                    <Text style={{ color: '#AFA28A', fontSize: 11, fontWeight: '800' }}>REMOVE</Text>
+                                  </Pressable>
+                                )}
+                              </View>
+                            )}
+                          </View>
+                        )}
+                      </View>;
+                    })}
+                    {!goalComplete && editingChecklistItems && <View style={{ borderTopWidth: 1, borderTopColor: '#4E3F27', paddingTop: 12, gap: 9 }}>
+                      <Text style={{ color: '#E2C077', fontSize: 11, fontWeight: '900' }}>ADD AN ITEM</Text>
+                      <TextInput value={checklistDraft} onChangeText={setChecklistDraft} maxLength={220}
+                        accessibilityLabel="New checklist item"
+                        placeholder="Something else I need to handle..." placeholderTextColor="#857D70"
+                        style={{ color: '#F4EBDD', borderWidth: 1, borderColor: '#79633E', borderRadius: 10, padding: 11 }} />
+                      <Pressable disabled={!checklistDraft.trim() || checklistSaving}
+                        onPress={async () => {
+                          const ok = await saveChecklistItems([...checklistSteps, checklistDraft.trim()]);
+                          if (ok) setChecklistDraft('');
+                        }} style={{ borderWidth: 1, borderColor: '#BEA05F', borderRadius: 9, padding: 11, alignItems: 'center',
+                          opacity: !checklistDraft.trim() || checklistSaving ? .5 : 1 }}>
+                        <Text style={{ color: '#EBC576', fontWeight: '900', fontSize: 12 }}>
+                          {checklistSaving ? 'SAVING...' : '+ ADD TO MY LIST'}
+                        </Text>
+                      </Pressable>
+                    </View>}
+                  </>
+                ) : (
+                  <Text style={{ color: '#C8BDAA', fontSize: 13, lineHeight: 19 }}>
+                    {goalComplete ? 'Your finished goal remains in your history.' :
+                      'Review the outcome or ask Coach for a useful continuation. No task is marked done automatically.'}
+                  </Text>
+                )}
+                {!goalComplete && !!nextPending && (
+                  <Pressable accessibilityRole="button" disabled={completingSimpleMove || checklistSaving}
+                    onPress={() => {
+                      const ready = checklistCounts(checklistSteps,
+                        Array.isArray(nextPending.completed_steps) ? nextPending.completed_steps : []).allChecked;
+                      if (ready) { void completeMove(nextPending.id); return; }
+                      Alert.alert('Finish this Current Move?',
+                        'Some tasks are still unchecked. If you handled the work another way or those items are no longer needed, you can finish this Move now. Your milestone and goal stay open.', [
+                          { text: 'Keep working', style: 'cancel' },
+                          { text: 'Yes, finished', onPress: () => void completeMove(nextPending.id) },
+                        ]);
+                    }}
+                    style={{ borderWidth: 1, borderColor: '#B9944D',
+                      backgroundColor: checklistCounts(checklistSteps,
+                        Array.isArray(nextPending.completed_steps) ? nextPending.completed_steps : []).allChecked ? '#E6BE55' : '#211B12',
+                      borderRadius: 11, paddingVertical: 13, alignItems: 'center',
+                      opacity: completingSimpleMove || checklistSaving ? 0.6 : 1 }}>
+                    <Text style={{ color: checklistCounts(checklistSteps,
+                      Array.isArray(nextPending.completed_steps) ? nextPending.completed_steps : []).allChecked ? '#17120B' : '#E6BE55',
+                      fontSize: 12, fontWeight: '900' }}>
+                      {completingSimpleMove ? 'SAVING...' : 'FINISH THIS CURRENT MOVE ✓'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Text style={{ color: '#A89F91', fontSize: 12, lineHeight: 18 }}>
+                  Your checklist saves as you go. Finishing the Move is a separate choice; your goal stays open until you confirm its outcome.
+                </Text>
+                {!goalComplete && !!nextPending && (
+                  <Pressable accessibilityRole="button" onPress={() => void openPreparedWorkspace()}
+                    style={{ alignItems: 'center', paddingVertical: 9 }}>
+                    <Text style={{ color: '#BBAA89', fontSize: 11, fontWeight: '800' }}>
+                      MORE OPTIONS · RECORD PROGRESS →
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : <LivingPathMap key={goalId} goalTitle={goal.title} isPractice={isPractice}
+              goalComplete={goalComplete} milestones={milestones} actions={actions}
+              progress={pathProgress} sessions={pathSessions} loggedMetric={metricPreview}
+              readyMilestoneId={readyToReviewMilestone?.id}
+              onOpenMetric={goToNumberTracker}
+              onReviewMilestone={requestMilestoneReview} />}
+            {!goalComplete && (pathReadyForReview || nextPending) && !(
+              journeyStyle === 'checklist' && !!nextPending
+            ) && (
+              <Pressable accessibilityRole="button"
+                onPress={() => {
+                  if (nextPending) {
+                    void openPreparedWorkspace();
+                  } else {
+                    // Completing planned actions never forces a milestone review.
+                    // Invite continued coaching first; the human may review a
+                    // genuine milestone separately when its outcome is reached.
+                    setShowMoveDetails(true);
+                    if (!continuationLoading) void askCoachForContinuation();
+                  }
+                }}
+                style={{ backgroundColor: '#E6BE55', borderRadius: 11, paddingVertical: 14, alignItems: 'center' }}>
+                <Text style={{ color: '#1B1407', fontSize: 13, fontWeight: '900' }}>
+                  {nextPending ? (journeyStyle === 'checklist' ? 'OPEN CHECKLIST WORKSPACE →' : 'OPEN CURRENT MOVE →') : 'ASK COACH WHAT’S NEXT →'}
+                </Text>
+              </Pressable>
+            )}
+            {!goalComplete && !!nextPending && journeyStyle !== 'checklist' && (
+              <View style={{ gap: 7 }}>
+                <Pressable accessibilityRole="button" disabled={!!assistingItem}
+                  onPress={() => void askCoachAboutItem(nextPending.title)}
+                  style={{ alignItems: 'center', padding: 9 }}>
+                  <Text style={{ color: '#E5C67C', fontSize: 12, fontWeight: '900' }}>
+                    {assistingItem === nextPending.title ? 'COACH THINKING...' : 'ASK COACH FOR HELP WITH THIS CURRENT MOVE →'}
+                  </Text>
+                </Pressable>
+                {assistance?.item === nextPending.title && (
+                  <View style={{ backgroundColor: '#211C15', borderWidth: 1,
+                    borderColor: '#665536', padding: 13, borderRadius: 12, gap: 9 }}>
+                    <Text style={{ color: '#E5C67C', fontWeight: '900', fontSize: 11 }}>COACH · OPTIONAL HELP</Text>
+                    <Text style={{ color: '#F2E9DC', lineHeight: 20, fontSize: 13 }}>
+                      {assistance.result.guidance}
+                    </Text>
+                    {assistance.result.suggestedActions.map((action, actionIndex) => (
+                      <Text key={`${actionIndex}-${action}`} style={{ color: '#D8CFBD', lineHeight: 19, fontSize: 13 }}>
+                        • {action}
+                      </Text>
+                    ))}
+                    <Pressable onPress={() => void openPreparedWorkspace()} style={{ paddingVertical: 5 }}>
+                      <Text style={{ color: '#E5C67C', fontWeight: '900', fontSize: 11 }}>
+                        OPEN WORKSPACE & TOOLS →
+                      </Text>
+                    </Pressable>
+                    <Pressable onPress={() => setAssistance(null)} style={{ paddingVertical: 5 }}>
+                      <Text style={{ color: '#AAA098', fontWeight: '800', fontSize: 11 }}>CLOSE SUGGESTION</Text>
+                    </Pressable>
+                    <Text style={{ color: '#968A77', fontSize: 11 }}>Suggestions only; no Move, sharing or records changed.</Text>
+                  </View>
+                )}
+                {assistanceError?.item === nextPending.title && !assistingItem && !assistance && (
+                  <Text style={{ color: '#C3B6A2', fontSize: 11 }}>{assistanceError.message}</Text>
+                )}
+              </View>
+            )}
+            {!goalComplete && pathReadyForReview && pathCurrent && (
+              <Pressable accessibilityRole="button"
+                onPress={() => requestMilestoneReview(pathCurrent)}
+                style={{paddingVertical:7,alignItems:'center'}}>
+                <Text style={{color:'#CDB780',fontSize:11,fontWeight:'800'}}>
+                  ACTUALLY REACHED THIS MILESTONE? REVIEW IT (OPTIONAL) →
+                </Text>
+              </Pressable>
+            )}
+            {!goalComplete && !!nextPending && !!goalId && (
+              <Pressable accessibilityRole="button" onPress={() => router.push({
+                pathname: '/circle', params: {
+                  shareGoalId: goalId, shareKind: 'help', shareMove: nextPending.title,
+                },
+              } as any)} style={{alignItems:'center',paddingVertical:8}}>
+                <Text style={{color:'#E4C47D',fontWeight:'800',fontSize:12}}>
+                  ASK SOMEONE FOR HELP WITH THIS MOVE →
+                </Text>
+              </Pressable>
+            )}
+            {!goalComplete && !nextPending && !pathReadyForReview && pathNeedsContinuation && (
+              <Text style={{ color: '#CBB885', fontSize: 12, lineHeight: 18 }}>
+                {isPractice ? 'Your ongoing Path is ready for another meaningful moment.' :
+                  'Your planned milestones are finished. Confirm your destination or continue your Path below.'}
+              </Text>
+            )}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' }}>
+              {journeyStyle !== 'checklist' && <Pressable accessibilityRole="button" accessibilityState={{ expanded: showFullPath }}
+                onPress={() => setShowFullPath((old) => !old)} style={{ padding: 10 }}>
+                <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 11 }}>
+                  {showFullPath ? 'HIDE MILESTONES ↑' : 'VIEW MILESTONES ↓'}
+                </Text>
+              </Pressable>}
+              <Pressable accessibilityRole="button" onPress={openPathBlocker} style={{ padding: 10 }}>
+                <Text style={{ color: '#CFB77B', fontWeight: '800', fontSize: 11 }}>NEED ANOTHER WAY? →</Text>
+              </Pressable>
             </View>
-            <Pressable onPress={() => setShowJourneyShare((value) => !value)} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
-              <Text style={{ color: '#DFC478', fontSize: 12, fontWeight: '900' }}>{showJourneyShare ? 'CLOSE SHARING PREVIEW ↑' : 'SHARE A MOMENT OF PROGRESS ↗'}</Text>
+            <Pressable accessibilityRole="button" onPress={() => { if(goalId) router.push({pathname:'/circle',params:{focusPathId:goalId}} as any); }} style={{paddingVertical:8,alignItems:'center'}}>
+              <Text style={{color:'#E9C568',fontWeight:'900',fontSize:12}}>MY PATH CIRCLE →</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setShowJourneyShare((old) => !old)}
+              style={{ paddingVertical: 6, alignItems: 'center' }}>
+              <Text style={{ color: '#BFB3A0', fontSize: 11, fontWeight: '800' }}>
+                {showJourneyShare ? 'HIDE SHARING ↑' : 'SHARE THIS JOURNEY (OPTIONAL) ↓'}
+              </Text>
             </Pressable>
             {showJourneyShare && (
-              <View style={{ backgroundColor: '#0F0F0F', borderRadius: 13, padding: 13, gap: 10, borderWidth: 1, borderColor: '#40382A' }}>
-                <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>Your story, your choice.</Text>
-                <Text style={{ color: '#AFAFAF', fontSize: 12, lineHeight: 18 }}>Preview what you'd share. Your WHY, schedule, notes, health details and Circle are always excluded.</Text>
+              <View style={{ padding: 12, gap: 9, backgroundColor: '#1F1B15', borderRadius: 11 }}>
+                <Text style={{ color: '#E1D7C6', fontSize: 12 }}>
+                  Sharing is optional. Private WHY, notes, schedule and health details are excluded.
+                </Text>
+                <Pressable accessibilityRole="button" onPress={() => {
+                  if (goalId) router.push({ pathname: '/circle', params: { shareGoalId: goalId,
+                    shareKind: 'progress' } } as any);
+                }} style={{ borderWidth: 1, borderColor: '#A58B50', borderRadius: 9, padding: 12, alignItems: 'center' }}>
+                  <Text style={{ color: '#EFD18B', fontWeight: '900' }}>SHARE WITH MY CIRCLE →</Text>
+                </Pressable>
                 <Pressable onPress={() => setShareGoalName((v) => !v)} style={{ paddingVertical: 3 }}>
-                  <Text style={{ color: '#D6D6D6' }}>{shareGoalName ? '☑' : '☐'}  Include my goal title</Text>
+                  <Text style={{ color: '#EFE7D8' }}>{shareGoalName ? '☑' : '☐'} Include goal title</Text>
                 </Pressable>
                 <Pressable onPress={() => setShareJourneyProgress((v) => !v)} style={{ paddingVertical: 3 }}>
-                  <Text style={{ color: '#D6D6D6' }}>{shareJourneyProgress ? '☑' : '☐'}  Include milestone count</Text>
+                  <Text style={{ color: '#EFE7D8' }}>{shareJourneyProgress ? '☑' : '☐'} Include confirmed milestones</Text>
                 </Pressable>
-                <Text style={{ color: '#D6C7A5', fontSize: 13, lineHeight: 20, padding: 10, borderRadius: 9, backgroundColor: '#21201C' }}>{journeyShareText()}</Text>
-                <Pressable onPress={() => void shareJourney()} style={{ backgroundColor: '#D8B24A', borderRadius: 10, padding: 12, alignItems: 'center' }}>
-                  <Text style={{ color: '#0D0D0D', fontWeight: '900' }}>CHOOSE WHO TO SHARE WITH ↗</Text>
+                <Text style={{ color: '#D9CCB5', fontSize: 13 }}>{journeyShareText()}</Text>
+                <Pressable accessibilityRole="button" onPress={() => void shareJourney()}
+                  style={{ borderWidth: 1, borderColor: '#A58B50', borderRadius: 9, padding: 12, alignItems: 'center' }}>
+                  <Text style={{ color: '#EFD18B', fontWeight: '900' }}>CHOOSE WHO TO SHARE WITH ↗</Text>
                 </Pressable>
-                <Text style={{ color: '#8F8F8F', fontSize: 11 }}>Opens your phone's share sheet. Nothing is shared until you choose a recipient. Private Circle integration is not yet connected.</Text>
               </View>
+            )}
+          </View>
+        )}
+{showFullPath && journeyStyle !== 'checklist' && milestones.length > 0 && (
+          <View style={{ marginTop: 12, marginBottom: 14, borderRadius: 16,
+            backgroundColor: '#12110F', borderWidth: 1, borderColor: '#59482C', padding: 14, gap: 12 }}>
+            <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 13, letterSpacing: 1.1 }}>
+              YOUR MILESTONES · ACTUAL ACHIEVEMENTS
+            </Text>
+            <Pressable onPress={() => void changeAutoRoutine()} disabled={changingAutoRoutine}
+              accessibilityRole="switch" accessibilityState={{ checked: autoRoutine, disabled: changingAutoRoutine }}
+              style={{ borderWidth: 1, borderColor: '#54462B', borderRadius: 11, padding: 12 }}>
+              <Text style={{ color: '#F0D06A', fontSize: 12, fontWeight: '800' }}>
+                {autoRoutine ? '☑' : '☐'} COACH PREPARES ROUTINE MOVES
+              </Text>
+              <Text style={{ color: '#B7B7B7', fontSize: 12, marginTop: 5, lineHeight: 17 }}>
+                Coach can prepare a future routine action, but never changes your schedule or starts a tool for you.
+              </Text>
+            </Pressable>
+            {milestones.map((milestone, index) => {
+              const done = milestone.status === 'completed';
+              const active = milestone.status === 'active';
+              const ready = readyToReviewMilestone?.id === milestone.id;
+              return <View key={milestone.id} style={{ padding: 13, borderRadius: 12,
+                borderWidth: 1, borderColor: done ? '#8C713E' : active ? '#C19C49' : '#464035',
+                backgroundColor: active ? '#262014' : '#1A1916', gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 16,
+                    alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: done ? '#DDBC60' : '#17140E', borderWidth: 1.5, borderColor: '#C69D43' }}>
+                    <Text style={{ color: done ? '#1B170D' : '#F0D077', fontSize: 15, fontWeight: '900' }}>
+                      {done ? '✓' : '◆'}
+                    </Text>
+                  </View>
+                  <Text numberOfLines={2} style={{ flex: 1, color: '#F1E9DA', fontSize: 15, fontWeight: '800' }}>
+                    {milestone.title}
+                  </Text>
+                  <Text style={{ color: done ? '#E9C568' : '#AFA187', fontSize: 10, fontWeight: '900' }}>
+                    {done ? 'REACHED' : active ? 'CURRENT' : 'AHEAD'}
+                  </Text>
+                </View>
+                {!!milestone.description && <Text style={{ color: '#BFB4A2', fontSize: 12, lineHeight: 18 }}>
+                  {milestone.description}
+                </Text>}
+                {!!milestone.target_date && <Text style={{ color: '#AD9C7C', fontSize: 11 }}>
+                  Target: {pathDateLabel(milestone.target_date)}
+                </Text>}
+                {ready && <Pressable accessibilityRole="button"
+                  onPress={() => requestMilestoneReview(milestone)}
+                  style={{ alignSelf: 'flex-start', paddingVertical: 8, paddingRight: 12 }}>
+                  <Text style={{ color: '#E9C568', fontSize: 12, fontWeight: '900' }}>
+                    REVIEW ACHIEVEMENT →
+                  </Text>
+                </Pressable>}
+              </View>;
+            })}
+          </View>
+        )}
+{pathProgress.length > 0 && (
+          <View style={{ marginTop: 12, marginHorizontal: 16, marginBottom: 14, padding: 16,
+            borderRadius: 16, backgroundColor: '#141311', borderWidth: 1, borderColor: '#413728' }}>
+            <Text style={{ color: '#D8B24A', fontWeight: '900', fontSize: 11, letterSpacing: 1.5, marginBottom: 6 }}>RECENT PROGRESS · PRIVATE</Text>
+            <Text style={{ color: '#AAA399', fontSize: 12, lineHeight: 18, marginBottom: 10 }}>Your latest recorded results, lessons and blockers. Private unless you explicitly choose to share a message.</Text>
+            {pathProgress.slice(0, showProgressHistory ? 20 : 3).map((entry) => (
+              <View key={entry.id} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#373127' }}>
+                <Text style={{ color: entry.entry_type === 'blocker' ? '#F0CB76' : '#D8B24A', fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>
+                  {String(entry.entry_type || 'note').toUpperCase()}
+                  {entry.created_at && !Number.isNaN(new Date(entry.created_at).getTime()) ? ` · ${new Date(entry.created_at).toLocaleDateString()}` : ''}
+                </Text>
+                <Text style={{ color: '#F0ECE3', fontSize: 13, lineHeight: 20, marginTop: 6 }} numberOfLines={3}>{entry.content}</Text>
+              </View>
+            ))}
+            {pathProgress.length > 3 && (
+              <Pressable accessibilityRole="button" onPress={() => setShowProgressHistory((open) => !open)}
+                style={{ marginTop: 5, paddingVertical: 10, alignItems: 'center' }}>
+                <Text style={{ color: '#FFE08A', fontSize: 12, fontWeight: '900' }}>
+                  {showProgressHistory ? 'SHOW RECENT THREE ↑' : `SEE RECENT ${pathProgress.length} ENTRIES ↓`}
+                </Text>
+              </Pressable>
+            )}
+            {pathProgress.some((entry) => entry.entry_type === 'blocker') && !!goalId && (
+              <Pressable onPress={() => router.push({ pathname: '/circle', params: {
+                shareGoalId: goalId, shareKind: 'help', shareMove: nextPending?.title ?? '',
+              }} as any)} accessibilityRole="button" style={{ paddingVertical: 12, marginTop: 5 }}>
+                <Text style={{ color: '#D8B24A', fontSize: 12, fontWeight: '900' }}>ASK MY GOAL CIRCLE FOR HELP →</Text>
+              </Pressable>
             )}
           </View>
         )}
@@ -1903,19 +2956,39 @@ const completedMilestones = milestones.filter(
         lineHeight: 20,
       }}
     >
-      What you built here can end here, continue, or become something more.
+      This achievement stays yours. If you choose to continue, you'll create a separate Path and decide its direction.
     </Text>
-    <View style={{ marginTop: 16, gap: 10 }}>
+    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#3D3322', paddingTop: 12 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: outcomeResultOpen }}
+        onPress={() => setOutcomeResultOpen(value => !value)} style={{ paddingVertical: 10 }}>
+        <Text style={{ color: '#EBC674', fontWeight: '900', fontSize: 12 }}>
+          {outcomeResultOpen ? 'CLOSE RESULT ENTRY ↑' : 'RECORD A FINISH RESULT +'}
+        </Text>
+      </Pressable>
+      {outcomeResultOpen && <View style={{ gap: 9 }}>
+        <Text style={{ color: '#C5B8A0', fontSize: 12, lineHeight: 18 }}>
+          Optional. Enter your real finish time, distance, or result. Connected heart-rate and recovery data are not inferred here.
+        </Text>
+        <TextInput multiline maxLength={1200} value={outcomeResultDraft}
+          onChangeText={setOutcomeResultDraft}
+          accessibilityLabel="Actual finish result"
+          placeholder="Example: 5K in 24:18 — felt strong at the finish"
+          placeholderTextColor="#898070"
+          style={{ minHeight: 69, borderWidth: 1, borderColor: '#6E552B', borderRadius: 10,
+            padding: 11, fontSize: 13, lineHeight: 19, textAlignVertical: 'top', color: '#FFF5E2' }} />
+        <Pressable accessibilityRole="button" disabled={!outcomeResultDraft.trim() || outcomeResultSaving}
+          onPress={() => void saveOutcomeResult()}
+          style={{ backgroundColor: '#D8B24A', paddingVertical: 12, borderRadius: 10,
+            opacity: !outcomeResultDraft.trim() || outcomeResultSaving ? 0.5 : 1 }}>
+          <Text style={{ color: '#1B1306', fontWeight: '900', textAlign: 'center', fontSize: 12 }}>
+            {outcomeResultSaving ? 'SAVING...' : 'SAVE MY REAL RESULT'}
+          </Text>
+        </Pressable>
+      </View>}
+    </View>
+    <View style={{ marginTop: 12, gap: 10 }}>
   <Pressable
-  onPress={() =>
-  router.push({
-    pathname: '/goal-it',
-    params: {
-      buildFromGoal: goal?.title ?? '',
-      parentGoalId: goal?.id ?? '',
-    },
-  })
-}
+  onPress={() => beginNextPath()}
     style={{
       paddingVertical: 14,
       paddingHorizontal: 16,
@@ -1944,7 +3017,7 @@ const completedMilestones = milestones.filter(
         textAlign: 'center',
       }}
     >
-      KEEP IT GOING
+      PLAN AN ONGOING PATH
     </Text>
   </Pressable>
 
@@ -1969,6 +3042,18 @@ const completedMilestones = milestones.filter(
 </View>
   </View>
 )}
+        <Pressable accessibilityRole="button"
+          accessibilityState={{ expanded: showMoveDetails }}
+          onPress={() => setShowMoveDetails((open) => !open)}
+          style={{ borderWidth: 1, borderColor: '#3D3525', borderRadius: 12, padding: 14, marginTop: 8, marginBottom: 10 }}>
+          <Text style={{ color: '#E9C568', fontWeight: '900', fontSize: 13 }}>
+            {showMoveDetails ? 'HIDE MOVE DETAILS, COACH & SCHEDULE ↑' : 'MOVE DETAILS, COACH & SCHEDULE ↓'}
+          </Text>
+          <Text style={{ color: '#AFA596', fontSize: 12, lineHeight: 18, marginTop: 4 }}>
+            Checklist, additional coaching options, and your commitments
+          </Text>
+        </Pressable>
+        {(showMoveDetails || !!coachMessage || !!adaptedMove || !!continuationDraft || (!nextPending && !goalComplete)) && (
         <View style={s.nextMoveCard}>
           {coachMessage && (
   <View
@@ -2070,7 +3155,7 @@ const completedMilestones = milestones.filter(
             <>
             <Text style={s.nextMoveTitle}>{displayedMoveTitle}</Text>
 <Text style={s.nextMoveMeta}>
-  {displayedMoveMinutes
+  {displayedMoveTiming.showEstimatedMinutes
     ? `ABOUT ${displayedMoveMinutes} MIN`
     : displayedMoveSteps.length > 0
     ? `${displayedMoveSteps.length} STEP${displayedMoveSteps.length === 1 ? '' : 'S'}`
@@ -2092,20 +3177,13 @@ const completedMilestones = milestones.filter(
     </Pressable>
   </View>
 ) : null}
-{preparedWorkoutPreview && !adaptedMove ? (
+{displayedMoveTiming.offerTimer && preparedWorkoutPreview && !adaptedMove ? (
   <Text style={{ color: '#BFB39B', marginTop: 9, fontSize: 12 }}>
     {Math.round(preparedWorkoutPreview.totalSeconds / 60)} min guided workout · timer stages prepared · heart rate optional · starts only when you press Start
   </Text>
 ) : null}
-{workspaceMilestone?.id && (
-  <Pressable
-    onPress={() => void openPreparedWorkspace()}
-    style={{ backgroundColor: '#D8B24A', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 14 }}>
-    <Text style={{ color: '#101010', fontWeight: '900', letterSpacing: 1 }}>
-      {preparedWorkoutPreview && !adaptedMove ? 'OPEN READY WORKOUT →' : 'OPEN WORKSPACE →'}
-    </Text>
-  </Pressable>
-)}
+{/* The one main OPEN CURRENT MOVE button remains directly below YOUR PATH.
+    Keep this expanded area for checklist, context, Coach and schedule only. */}
 {displayedMoveSteps.length > 0 && (
   <Pressable onPress={() => setShowGoalCardChecklist((value) => !value)} style={{ paddingVertical: 12 }}>
     <Text style={{ color: '#D8B24A', fontSize: 12, fontWeight: '800', textAlign: 'center' }}>
@@ -2495,6 +3573,7 @@ if (workspaceMilestone?.id) {
   }
 }
 const aiResponse = await getGoalCoachResponse({
+  goalId: goalId,
   goalTitle: goal?.title ?? "",
   nextMoveTitle: displayedMoveTitle ?? "",
   nextMoveMinutes: displayedMoveMinutes ?? null,
@@ -2561,7 +3640,7 @@ setAdaptedMove({
         marginBottom: 4,
       }}
     >
-      DOES THIS NEXT MOVE STILL FIT?
+      DOES THIS CURRENT MOVE STILL FIT?
     </Text>
 
     <Pressable
@@ -2652,6 +3731,7 @@ setAdaptedMove({
 
   try {
     const aiResponse = await getGoalCoachResponse({
+      goalId: goalId,
       goalTitle: goal?.title ?? '',
       nextMoveTitle: nextPending?.title ?? '',
       nextMoveMinutes: nextPending?.estimated_minutes ?? null,
@@ -2816,7 +3896,7 @@ setAdaptedMove({
               }}
             >
               <Text style={{ color: '#D8B24A', fontWeight: '900', fontSize: 15 }}>
-                {goalComplete ? 'GOAL ACHIEVED ✓' : hasCompletedMove ? 'MOVE COMPLETE ✓' : 'NEXT MOVE NEEDED'}
+                {goalComplete ? 'GOAL ACHIEVED ✓' : hasCompletedMove ? 'MOVE COMPLETE ✓' : 'CURRENT MOVE NEEDED'}
               </Text>
               <Text style={{ color: '#D6D6D8', lineHeight: 22, fontSize: 14 }}>
                 {goalComplete
@@ -2877,21 +3957,22 @@ setAdaptedMove({
                     disabled={continuationLoading || continuationSaving}
                     style={{ backgroundColor: '#D8B24A', paddingVertical: 13, borderRadius: 11, alignItems: 'center' }}>
                     <Text style={{ color: '#111111', fontWeight: '900' }}>
-                      {continuationLoading ? 'COACH THINKING...' : 'SUGGEST MY NEXT MOVE →'}
+                      {continuationLoading ? 'COACH THINKING...' : 'SUGGEST MY CURRENT MOVE →'}
                     </Text>
                   </Pressable>
-                  <Pressable onPress={() => { setContinuationDraft({title: '', steps: [], minutes: null}); setContinuationError(null); }}
+                  <Pressable disabled={continuationLoading || continuationSaving} onPress={() => { setContinuationDraft({title: '', steps: [], minutes: null}); setContinuationError(null); setContinuationDraftMessage(''); }}
                     style={{ paddingVertical: 9, alignItems: 'center' }}>
-                    <Text style={{ color: '#D8B24A', fontWeight: '800' }}>WRITE MY OWN NEXT MOVE</Text>
+                    <Text style={{ color: '#D8B24A', fontWeight: '800' }}>WRITE MY OWN CURRENT MOVE</Text>
                   </Pressable>
                   {continuationError ? <Text style={{ color: '#EDB7A9', lineHeight: 19 }}>{continuationError}</Text> : null}
                   {continuationDraft ? (
                     <View style={{ borderWidth: 1, borderColor: '#65512A', borderRadius: 12, padding: 13, gap: 9 }}>
                       <Text style={{ color: '#D8B24A', fontWeight: '900' }}>REVIEW BEFORE SAVING</Text>
                       <Text style={{ color: '#B5B5B5', fontSize: 12 }}>You can edit this suggestion. Nothing is added until you approve it.</Text>
+                      {!!continuationDraftMessage && <Text style={{color:'#F1D8A0',fontSize:13,lineHeight:19}}>{continuationDraftMessage}</Text>}
                       <Text style={{ color: '#B5B5B5', fontSize: 12 }}>Next Move title</Text>
                       <TextInput
-                        value={continuationDraft.title}
+                        value={continuationDraft.title} editable={!continuationLoading && !continuationSaving}
                         onChangeText={(title) => setContinuationDraft((draft) => draft ? {...draft, title} : draft)}
                         placeholder="What should you do next?"
                         placeholderTextColor="#777777"
@@ -2899,21 +3980,25 @@ setAdaptedMove({
                       />
                       <Text style={{ color: '#B5B5B5', fontSize: 12 }}>Steps — one per line (optional)</Text>
                       <TextInput
-                        value={continuationDraft.steps.join('\n')}
+                        value={continuationDraft.steps.join('\n')} editable={!continuationLoading && !continuationSaving}
                         onChangeText={(value) => setContinuationDraft((draft) => draft ? {...draft, steps: value.split('\n').slice(0, 6)} : draft)}
                         multiline
                         placeholder="First action\nSecond action"
                         placeholderTextColor="#777777"
                         style={{ color: '#FFFFFF', borderWidth: 1, borderColor: '#65512A', borderRadius: 9, padding: 10, minHeight: 72, textAlignVertical: 'top' }}
                       />
+                      <Pressable onPress={() => void askCoachForContinuation(continuationDraft)} disabled={continuationLoading || continuationSaving || !continuationDraft.title.trim()}
+                        style={{borderWidth:1,borderColor:'#806735',borderRadius:10,padding:12,alignItems:'center'}}>
+                        <Text style={{color:'#D8B24A',fontWeight:'900'}}>{continuationLoading ? 'COACH IS WORKING...' : 'ASK COACH TO DEVELOP MY MOVE'}</Text>
+                      </Pressable>
                       <Pressable onPress={() => void saveContinuation()}
-                        disabled={continuationSaving || !continuationDraft.title.trim()}
+                        disabled={continuationLoading || continuationSaving || !continuationDraft.title.trim()}
                         style={{ backgroundColor: continuationDraft.title.trim() ? '#D8B24A' : '#444444', paddingVertical: 12, borderRadius: 10, alignItems: 'center' }}>
                         <Text style={{ color: continuationDraft.title.trim() ? '#111111' : '#CCCCCC', fontWeight: '900' }}>
-                          {continuationSaving ? 'SAVING...' : 'APPROVE & SAVE NEXT MOVE ✓'}
+                          {continuationSaving ? 'SAVING...' : 'APPROVE & SAVE CURRENT MOVE ✓'}
                         </Text>
                       </Pressable>
-                      <Pressable onPress={() => setContinuationDraft(null)}
+                      <Pressable onPress={() => setContinuationDraft(null)} disabled={continuationLoading || continuationSaving}
                         style={{ paddingVertical: 10, alignItems: 'center' }}>
                         <Text style={{ color: '#CCCCCC', fontWeight: '700' }}>NOT NOW</Text>
                       </Pressable>
@@ -2924,11 +4009,12 @@ setAdaptedMove({
             </View>
           )}
         </View>
+        )}
         
           {pathNeedsContinuation && (
             <View style={{ marginTop: 18, borderWidth: 1, borderColor: '#6C562D', backgroundColor: '#17150F', borderRadius: 16, padding: 16, gap: 11 }}>
               <Text style={{ color: '#D8B24A', fontSize: 12, fontWeight: '900', letterSpacing: 1.5 }}>HAVE TIME RIGHT NOW?</Text>
-              <Text style={{ color: '#FFFFFF', fontSize: 19, fontWeight: '900' }}>One useful Next Move. Not a whole new plan.</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 19, fontWeight: '900' }}>One useful Current Move. Not a whole new plan.</Text>
               {!showQuickPanel ? (
                 <Pressable onPress={() => { setShowQuickPanel(true); setQuickError(null); }}
                   style={{ backgroundColor: '#D8B24A', padding: 14, borderRadius: 12, alignItems: 'center' }}>
@@ -2952,7 +4038,7 @@ setAdaptedMove({
                   {quickError ? <Text style={{ color: '#F1B8A9', lineHeight: 19 }}>{quickError}</Text> : null}
                   {quickDraft ? (
                     <View style={{ borderWidth: 1, borderColor: '#725D30', backgroundColor: '#242018', padding: 13, borderRadius: 12, gap: 9 }}>
-                      <Text style={{ color: '#F0D06A', fontWeight: '900', fontSize: 12 }}>YOUR NEXT MOVE — REVIEW FIRST</Text>
+                      <Text style={{ color: '#F0D06A', fontWeight: '900', fontSize: 12 }}>YOUR CURRENT MOVE — REVIEW FIRST</Text>
                       <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 17 }}>{quickDraft.moves[0]?.title}</Text>
                       {quickTotalMinutes ? <Text style={{ color: '#E1C886', fontSize: 12 }}>Suggested timer: {quickTotalMinutes} minutes total, including warm-up and cooldown where applicable</Text> : null}
                       {quickDraft.moves[0]?.steps.map((step, index) => (
@@ -2962,7 +4048,7 @@ setAdaptedMove({
                       <Text style={{ color: '#AFAFAF', fontSize: 11, lineHeight: 17 }}>Nothing has been saved. Approving creates one current milestone and Next Move, then opens its Workspace. Starting a timer is a separate choice.</Text>
                       <Pressable disabled={pathSaving} onPress={() => void saveNewMilestones({ quickDraft, openWorkspace: true })}
                         style={{ backgroundColor: '#D8B24A', padding: 13, alignItems: 'center', borderRadius: 10, opacity: pathSaving ? 0.6 : 1 }}>
-                        <Text style={{ color: '#111111', fontWeight: '900' }}>{pathSaving ? 'SAVING...' : 'APPROVE & OPEN WORKSPACE →'}</Text>
+                        <Text style={{ color: '#111111', fontWeight: '900' }}>{pathSaving ? 'SAVING...' : 'APPROVE NEW MILESTONES →'}</Text>
                       </Pressable>
                       <Pressable onPress={() => setQuickDraft(null)} style={{ padding: 8, alignItems: 'center' }}>
                         <Text style={{ color: '#C9C9C9' }}>TRY A DIFFERENT ACTIVITY</Text>
@@ -3085,7 +4171,7 @@ setAdaptedMove({
                     const chosen = selectedPathPhases.includes(i);
                     const expanded = expandedPathPhase === i;
                     return (
-                      <View key={`${i}-${phase.title}`} style={{ borderWidth: 1, borderColor: chosen ? '#8B743D' : '#373737', borderRadius: 15, padding: 14, gap: 9, backgroundColor: chosen ? '#191710' : '#141414' }}>
+                      <View key={i} style={{ borderWidth: 1, borderColor: chosen ? '#8B743D' : '#373737', borderRadius: 15, padding: 14, gap: 9, backgroundColor: chosen ? '#191710' : '#141414' }}>
                         <Pressable onPress={() => setSelectedPathPhases((current) => current.includes(i) ? current.filter((value) => value !== i) : [...current, i])}>
                           <Text style={{ color: chosen ? '#E5C36F' : '#999999', fontWeight: '900', fontSize: 16, lineHeight: 22 }}>
                             {chosen ? '◉' : '○'}   {String(i + 1).padStart(2, '0')}  {phase.title?.replace(/^(?:phase\s*\d+\s*[:.-]\s*)/i, '') || 'Untitled milestone'}
@@ -3103,25 +4189,30 @@ setAdaptedMove({
                         {expanded && (
                           <View style={{ gap: 8 }}>
                             <Text style={{ color: '#AAAAAA', fontSize: 12 }}>Milestone</Text>
-                            <TextInput value={phase.title} onChangeText={(title) => editPathPhase(i, (item) => ({...item,title}))}
+                            <TextInput value={phase.title} editable={!pathThinking && !pathSaving} onChangeText={(title) => editPathPhase(i, (item) => ({...item,title}))}
                               style={{ borderWidth: 1, borderColor: '#65512A', color: '#FFFFFF', padding: 9, borderRadius: 8 }} />
                             <Text style={{ color: '#AAAAAA', fontSize: 12 }}>Purpose</Text>
-                            <TextInput value={phase.description} onChangeText={(description) => editPathPhase(i, (item) => ({...item,description}))}
+                            <TextInput value={phase.description} editable={!pathThinking && !pathSaving} onChangeText={(description) => editPathPhase(i, (item) => ({...item,description}))}
                               multiline style={{ borderWidth: 1, borderColor: '#65512A', color: '#FFFFFF', padding: 9, borderRadius: 8 }} />
                             {phase.moves.map((move, j) => (
                               <View key={j} style={{ borderTopWidth: 1, borderColor: '#3B3323', paddingTop: 9, gap: 7 }}>
-                                <Text style={{ color: '#D8B24A', fontSize: 12, fontWeight: '800' }}>NEXT MOVE {j + 1}</Text>
-                                <TextInput value={move.title} onChangeText={(title) => editPathPhase(i, (item) => ({
+                                <Text style={{ color: '#D8B24A', fontSize: 12, fontWeight: '800' }}>MOVE {j + 1}</Text>
+                                <TextInput value={move.title} editable={!pathThinking && !pathSaving} onChangeText={(title) => editPathPhase(i, (item) => ({
                                   ...item, moves: item.moves.map((old, k) => k === j ? {...old,title} : old),
                                 }))} style={{ borderWidth: 1, borderColor: '#65512A', color: '#FFFFFF', padding: 9, borderRadius: 8 }} />
                                 <Text style={{ color: '#AAAAAA', fontSize: 12 }}>Steps (one per line)</Text>
-                                <TextInput value={move.steps.join('\n')} multiline
+                                <TextInput value={move.steps.join('\n')} editable={!pathThinking && !pathSaving} multiline
                                   onChangeText={(value) => editPathPhase(i, (item) => ({
                                     ...item, moves: item.moves.map((old, k) => k === j ? {...old,steps:value.split('\n').slice(0, 6)} : old),
                                   }))}
                                   style={{ borderWidth: 1, borderColor: '#65512A', color: '#FFFFFF', padding: 9, borderRadius: 8, minHeight: 50, textAlignVertical: 'top' }} />
                               </View>
                             ))}
+                            <Pressable onPress={() => void askCoachForMilestoneDraft(i)} disabled={pathThinking || pathSaving || !phase.title.trim()}
+                              style={{borderWidth:1,borderColor:'#806735',borderRadius:10,padding:12,alignItems:'center',opacity:phase.title.trim()?1:0.5}}>
+                              <Text style={{color:'#D8B24A',fontWeight:'900'}}>{pathThinking ? 'COACH IS WORKING...' : 'ASK COACH TO DEVELOP THIS MILESTONE'}</Text>
+                            </Pressable>
+                            {draftCoachNote?.index===i && <Text style={{color:'#F1D8A0',fontSize:13,lineHeight:19}}>{draftCoachNote.text}</Text>}
                           </View>
                         )}
                       </View>
@@ -3274,7 +4365,7 @@ setAdaptedMove({
       }}
     >
       
-      RENEW GOAL
+      PLAN A NEW PATH
     </Text>
   </Pressable>
   <Pressable
@@ -3304,241 +4395,8 @@ setAdaptedMove({
 </View>
               
     )}
-{milestones.length > 0 ? (
-  <View
-    style={{
-      marginTop: 20,
-      padding: 20,
-      borderWidth: 1,
-      borderColor: '#3A3426',
-      borderRadius: 18,
-      backgroundColor: '#111111',
-    }}
-  >
-    <Text
-      style={{
-        color: '#D8B24A',
-        fontSize: 16,
-        fontWeight: '900',
-        letterSpacing: 2,
-        marginBottom: 20,
-      }}
-    >
-      YOUR PATH
-    </Text>
-    <Pressable onPress={() => void changeAutoRoutine()} disabled={changingAutoRoutine}
-      accessibilityRole="switch" accessibilityState={{ checked: autoRoutine, disabled: changingAutoRoutine }}
-      style={{ borderWidth: 1, borderColor: '#54462B', borderRadius: 11, padding: 12, marginBottom: 16 }}>
-      <Text style={{ color: '#F0D06A', fontSize: 12, fontWeight: '800' }}>
-        {autoRoutine ? '☑' : '☐'} COACH PREPARES ROUTINE NEXT MOVES
-      </Text>
-      <Text style={{ color: '#B7B7B7', fontSize: 12, marginTop: 4, lineHeight: 17 }}>
-        {autoRoutine ? 'On · the next ordinary action can be ready before your scheduled session.' : 'Off · you choose when to request another action.'}
-        {' '}The Coach never changes your schedule or starts a tool automatically.
-      </Text>
-    </Pressable>
-
-    {milestones.map((milestone, index) => {
-      const isCurrent = milestone.status === 'active';
-      const isReadyToConfirm = milestone.id === readyToReviewMilestone?.id;
-      const isLast = index === milestones.length - 1;
-
-      return (
-        <View
-          key={milestone.id}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'flex-start',
-          }}
-        >
-          <View
-            style={{
-              width: 34,
-              alignItems: 'center',
-            }}
-          >
-            <View
-              style={{
-                width: 18,
-                height: 18,
-                borderRadius: 9,
-                borderWidth: 2,
-                alignItems: 'center',
-justifyContent: 'center',
-                borderColor:
-  milestone.status === 'completed' || isCurrent
-    ? '#D8B24A'
-    : '#E6E7E3',
-backgroundColor:
-  milestone.status === 'completed' || isCurrent
-    ? '#D8B24A'
-    : 'transparent',
-              }}
->
-{milestone.status === 'completed' && (
-  <Text
-    style={{
-      color: '#111111',
-      fontSize: 13,
-      fontWeight: '900',
-      lineHeight: 17,
-    }}
-  >
-    ✓
-  </Text>
-)}
-</View>
-
-            {!isLast ? (
-              <View
-                style={{
-                  width: 2,
-                  flex: 1,
-                  minHeight: 58,
-                  backgroundColor: '#3A3426',
-                  marginTop: 4,
-                }}
-              />
-            ) : null}
-          </View>
-
-          <View
-            style={{
-              flex: 1,
-              paddingBottom: isLast ? 0 : 22,
-            }}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-              }}
-            >
-              <Text
-                style={{
-                  flex: 1,
-                  color: isCurrent ? '#FFFFFF' : '#B8B8BD',
-                  fontSize: 17,
-                  fontWeight: isCurrent ? '900' : '700',
-                }}
-              >
-                {milestone.title}
-              </Text>
-
-              {isCurrent ? (
-                <View
-                  style={{
-                    paddingHorizontal: 9,
-                    paddingVertical: 4,
-                    borderRadius: 999,
-                    backgroundColor: '#D8B24A',
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: '#000000',
-                      fontSize: 10,
-                      fontWeight: '900',
-                      letterSpacing: 0.8,
-                    }}
-                  >
-                    {isReadyToConfirm ? 'READY TO CONFIRM' : 'CURRENT'}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
-            {milestone.description ? (
-              <Text
-                style={{
-                  color: '#8E8E93',
-                  fontSize: 14,
-                  marginTop: 6,
-                  lineHeight: 20,
-                }}
-              >
-                {milestone.description}
-              </Text>
-            ) : null}
-
-            {milestone.target_date ? (
-              <Text
-                style={{
-                  color: isCurrent ? '#D8B24A' : '#8E8E93',
-                  fontSize: 13,
-                  marginTop: 7,
-                  fontWeight: isCurrent ? '700' : '500',
-                }}
-              >
-                Target: {new Date(milestone.target_date).toLocaleDateString()}
-              </Text>
-            ) : null}
-            {isCurrent ? (
-  <Pressable
-    onPress={() => {
-  router.push({
-    pathname: '/goal/milestone/[milestoneId]',
-    params: {
-      milestoneId: milestone.id,
-    },
-  });
-}}
-    style={{
-      marginTop: 14,
-      alignSelf: 'flex-start',
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: '#3A321F',
-      backgroundColor: '#111111',
-    }}
-  >
-    <Text
-      style={{
-        color: '#D8B24A',
-        fontSize: 12,
-        fontWeight: '900',
-        letterSpacing: 1,
-      }}
-    >
-      OPEN WORKSPACE →
-    </Text>
-  </Pressable>
-) : null}
-{isReadyToConfirm ? (
-  <Pressable
-    onPress={() => requestMilestoneReview(milestone)}
-    accessibilityRole="button"
-    style={{
-      marginTop: 12,
-      paddingVertical: 14,
-      paddingHorizontal: 18,
-      borderRadius: 12,
-      backgroundColor: '#D8B24A',
-      alignItems: 'center',
-    }}
-  >
-    <Text
-      style={{
-        color: '#000000',
-        fontSize: 14,
-        fontWeight: '900',
-      }}
-    >
-      REVIEW MILESTONE →
-    </Text>
-  </Pressable>
-) : null}
-          </View>
-        </View>
-      );
-    })}
-  </View>
-) : null}
       </ScrollView>
+      </KeyboardModalBody>
       <Modal
   visible={showMilestoneConfirmed}
   transparent
@@ -3591,6 +4449,20 @@ backgroundColor:
       >
         Progress recorded. Your Path continues.
       </Text>
+      <Pressable
+        onPress={() => {
+          setShowMilestoneConfirmed(false);
+          if (!goalId) return;
+          router.push({ pathname: '/circle', params: {
+            shareGoalId: goalId, shareKind: 'milestone', shareMilestone: confirmedMilestoneTitle,
+          } } as any);
+        }}
+        accessibilityRole="button"
+        style={{ borderColor: '#D4AF37', borderWidth: 1, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 10, marginBottom: 12, width: '100%', alignItems: 'center' }}
+      >
+        <Text style={{ color: '#EBD084', fontWeight: '900', fontSize: 12 }}>CELEBRATE WITH MY GOAL CIRCLE →</Text>
+      </Pressable>
+      <Text style={{ color: '#9D9789', fontSize: 11, lineHeight: 16, textAlign: 'center', marginBottom: 14 }}>Optional. Choose a person and review the message before sending.</Text>
 
       <Pressable
         onPress={() => {

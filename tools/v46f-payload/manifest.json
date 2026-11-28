@@ -1,0 +1,20 @@
+[
+  {
+    "file": "app/goal/milestone/[milestoneId].tsx",
+    "original": "8298bc5d7dc0d85791fe41a9b458b50c4c7334a6bfb0b65bf3ff7e9e935357d0",
+    "replacement": "79a821560d75408d4013e341b0766118d1ba8caa606dddd05c9c0d203362cb99",
+    "payload": "0.txt"
+  },
+  {
+    "file": "tv-preview/local-relay.mjs",
+    "original": "ff37a88f26b5e5c00f634800b3cdc643352e278486f11f95ef7be08fd6e7d946",
+    "replacement": "c37fb31a20dac7f165b2ddda1183c3f9e85fe0b141d63ad6466c33281929ad08",
+    "payload": "1.txt"
+  },
+  {
+    "file": "tv-preview/index.html",
+    "original": "5acb8b951502e6e0cc74c30d7896d60f6824b0cc7db0f8ed196cb094c51919e5",
+    "replacement": "9c717c3ce203884558c26d5c5dd3a0e0de006430c663fe3089db12face706b2a",
+    "payload": "2.txt"
+  }
+]

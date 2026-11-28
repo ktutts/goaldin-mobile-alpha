@@ -3,28 +3,9 @@
 // No React in here, so it is easy to test.
 
 export type DietStyle = 'wholefood' | 'balanced' | 'highprotein' | 'keto' | 'carnivore' | 'vegetarian' | 'vegan' | 'mediterranean';
-export type DietaryRule = 'glutenfree' | 'dairyfree' | 'nutfree' | 'soyfree' | 'eggfree' | 'kosher' | 'halal' | 'nopork' | 'noshellfish' | 'nobeef' | 'nomeat' | 'nofish' | 'norootveg' | 'noalcohol' | 'separatemeatdairy' | 'fastingplant';
-export const RULE_LABEL: Record<DietaryRule, string> = {
-  glutenfree: 'Gluten-free', dairyfree: 'Dairy-free', nutfree: 'Nut-free', soyfree: 'Soy-free', eggfree: 'Egg-free',
-  kosher: 'Kosher sourcing / preparation', halal: 'Halal sourcing / preparation',
-  nopork: 'No pork', noshellfish: 'No shellfish', nobeef: 'No beef', nomeat: 'No meat or poultry',
-  nofish: 'No fish or seafood', norootveg: 'No root vegetables', noalcohol: 'No alcohol ingredients',
-  separatemeatdairy: 'No meat and dairy in one meal', fastingplant: 'Plant-based fasting meals',
-};
-export type DietGuide = 'kosher' | 'halal' | 'hindu' | 'jain' | 'buddhist' | 'orthodox' | 'lent' | 'adventist' | 'plantfast';
-export const DIET_GUIDES: Record<DietGuide, { label: string; style?: DietStyle; rules: DietaryRule[] }> = {
-  kosher: { label: 'Kosher practices', rules: ['kosher','nopork','noshellfish','separatemeatdairy'] },
-  halal: { label: 'Halal practices', rules: ['halal','nopork','noalcohol'] },
-  hindu: { label: 'Hindu vegetarian example', style: 'vegetarian', rules: ['nomeat','nofish','nobeef'] },
-  jain: { label: 'Jain-style example', style: 'vegan', rules: ['nomeat','nofish','eggfree','norootveg'] },
-  buddhist: { label: 'Buddhist vegetarian example', style: 'vegetarian', rules: ['nomeat','nofish'] },
-  orthodox: { label: 'Orthodox plant-based fasting example', style: 'vegan', rules: ['fastingplant','dairyfree','eggfree'] },
-  lent: { label: 'Lenten meat-free example', style: 'vegetarian', rules: ['nomeat'] },
-  adventist: { label: 'Adventist vegetarian example', style: 'vegetarian', rules: ['nomeat','nofish'] },
-  plantfast: { label: 'Plant-based fasting', style: 'vegan', rules: ['fastingplant','dairyfree','eggfree'] },
-};
-
-export const RULE_NOTE = 'These are recipe-screening aids, not certification. Verify product labels, sourcing, cross-contact, equipment and preparation. Kosher/halal status cannot be confirmed here. Fasting practices and traditions vary; review every suggested setting.';
+export type DietaryRule = 'glutenfree' | 'dairyfree' | 'nutfree' | 'soyfree' | 'eggfree' | 'kosher' | 'halal';
+export const RULE_LABEL: Record<DietaryRule, string> = { glutenfree: 'Gluten-free', dairyfree: 'Dairy-free', nutfree: 'Nut-free', soyfree: 'Soy-free', eggfree: 'Egg-free', kosher: 'Kosher', halal: 'Halal' };
+export const RULE_NOTE = 'Ingredient labels, cross-contact, certification and preparation must be verified by you. GOAL’D IN cannot certify allergy safety, kosher or halal compliance.';
 
 export const STYLE_LABEL: Record<DietStyle, string> = {
   wholefood: 'Whole-food, grain-free',
@@ -53,6 +34,10 @@ export type Meal = {
   fat: number;
   ingredients: Ingredient[];
   prep: string[];
+  /** An ingredient or quantity was edited; recipe-level macros are no longer verified. */
+  nutritionReviewNeeded?: boolean;
+  /** Preparation steps may no longer match the customized ingredients. */
+  prepReviewNeeded?: boolean;
 };
 
 export type PrepTask = { id: string; text: string; done: boolean };
@@ -67,6 +52,7 @@ export type Preferences = {
   calorieTarget: number;
   workout: string;
   work: string;
+  preferredProteins?: string[]; // optional ranking, not a dietary restriction
 };
 
 export type SupportPlan = {
@@ -143,6 +129,7 @@ type Recipe = {
   f: number;
   ing: Ing[];
   prep: string[];
+  minutes?: number; // estimated total time assuming ingredients ready
 };
 
 const RECIPES: Recipe[] = [
@@ -308,6 +295,28 @@ const RECIPES: Recipe[] = [
   {kind: "main", styles: ["mediterranean"], title: "Lemon chicken and quinoa", subtitle: "Weeknight Mediterranean dinner", p: 45, c: 47, f: 15, ing: [["Chicken thighs", "8 oz", 2.2, "Protein"], ["Quinoa", "1 cup cooked", 1.2, "Pantry"], ["Lemon", "1/2", 0.3, "Produce"], ["Spinach", "1 cup", 0.4, "Produce"]], prep: ["Cook chicken thoroughly.", "Cook quinoa and wilt spinach.", "Finish with lemon."]},
   {kind: "snack", styles: ["mediterranean"], title: "Greek yogurt and apple", subtitle: "Simple Mediterranean snack", p: 23, c: 26, f: 5, ing: [["Greek yogurt", "1 cup", 1.4, "Dairy"], ["Apple", "1", 0.7, "Produce"]], prep: ["Slice apple and serve with yogurt."]},
   {kind: "snack", styles: ["mediterranean"], title: "Hummus and bell pepper", subtitle: "Fresh snack", p: 9, c: 20, f: 10, ing: [["Hummus", "1/2 cup", 1.2, "Pantry"], ["Bell pepper", "1", 0.9, "Produce"]], prep: ["Slice pepper and serve with hummus."]},
+  // Familiar options: approximate single-serving nutrition and illustrative ingredient costs.
+  {kind:'breakfast', styles:['wholefood','balanced','highprotein','keto'], title:'Eggs and bacon', subtitle:'Familiar breakfast', p:27,c:2,f:29, minutes:15, ing:[['Eggs','3',1.2,'Protein'],['Bacon','3 slices',1.1,'Protein']],prep:['Cook bacon thoroughly.','Cook eggs until whites and yolks are firm.']},
+  {kind:'breakfast', styles:['wholefood','balanced','highprotein','keto','vegetarian'], title:'Egg and spinach scramble', subtitle:'Quick breakfast', p:27,c:5,f:23, minutes:10, ing:[['Eggs','3',1.2,'Protein'],['Spinach','1 cup',0.4,'Produce'],['Cheddar cheese','1 oz',0.5,'Dairy']],prep:['Wilt spinach.','Scramble eggs until set, then add cheese.']},
+  {kind:'breakfast', styles:['balanced','highprotein','vegetarian'], title:'Egg and cheese breakfast sandwich', subtitle:'Breakfast to go', p:28,c:32,f:22, minutes:12, ing:[['Eggs','2',0.8,'Protein'],['Whole wheat bread','2 slices',0.6,'Pantry'],['Cheddar cheese','1 oz',0.5,'Dairy']],prep:['Toast bread.','Cook eggs until firm and assemble with cheese.']},
+  {kind:'breakfast', styles:['balanced','vegetarian','vegan','mediterranean'], title:'Oatmeal, banana and peanut butter', subtitle:'Everyday breakfast', p:14,c:66,f:20, minutes:10, ing:[['Oats','1/2 cup dry',0.3,'Pantry'],['Banana','1',0.3,'Produce'],['Peanut butter','2 tbsp',0.4,'Pantry']],prep:['Cook oats in water as directed.','Top with banana and peanut butter.']},
+  {kind:'main', styles:['wholefood','balanced','highprotein'], title:'Steak, potatoes and green beans', subtitle:'Classic dinner', p:48,c:49,f:22, minutes:35, ing:[['Sirloin steak','6 oz cooked',4.5,'Protein'],['Potatoes','1 large',0.7,'Produce'],['Green beans','1 cup',0.6,'Produce'],['Olive oil','1 tsp',0.1,'Fats']],prep:['Cook potatoes and green beans until tender.','Cook steak to at least 145°F and rest 3 minutes.']},
+  {kind:'main', styles:['balanced','highprotein'], title:'Beef tacos', subtitle:'Family taco night', p:38,c:45,f:26, minutes:20, ing:[['Ground beef','5 oz cooked',2.5,'Protein'],['Corn tortillas','3',0.6,'Pantry'],['Cheddar cheese','1 oz',0.5,'Dairy'],['Tomatoes','1/2 cup',0.4,'Produce'],['Lettuce','1 cup',0.4,'Produce']],prep:['Cook ground beef to 160°F.','Warm tortillas and assemble with toppings.']},
+  {kind:'main', styles:['balanced','highprotein'], title:'Homemade cheeseburger', subtitle:'Grill or skillet', p:39,c:33,f:26, minutes:20, ing:[['Ground beef','5 oz cooked',2.5,'Protein'],['Burger bun','1',0.6,'Pantry'],['Cheddar cheese','1 oz',0.5,'Dairy'],['Lettuce','1 cup',0.4,'Produce'],['Tomatoes','1/2 cup',0.4,'Produce']],prep:['Cook beef patty to 160°F.','Add cheese and assemble on bun with vegetables.']},
+  {kind:'main', styles:['wholefood','balanced','highprotein','keto'], title:'Beef taco salad', subtitle:'Easy skillet dinner', p:40,c:11,f:31, minutes:15, ing:[['Ground beef','5 oz cooked',2.5,'Protein'],['Lettuce','2 cups',0.7,'Produce'],['Tomatoes','1/2 cup',0.4,'Produce'],['Cheddar cheese','1 oz',0.5,'Dairy'],['Avocado','1/2',0.7,'Produce']],prep:['Cook ground beef to 160°F.','Serve over washed vegetables with cheese and avocado.']},
+  {kind:'main', styles:['balanced','highprotein'], title:'Spaghetti and beef sauce', subtitle:'Family batch meal', p:42,c:57,f:20, minutes:30, ing:[['Ground beef','5 oz cooked',2.5,'Protein'],['Pasta','2 oz dry',0.45,'Pantry'],['Tomatoes','1 cup crushed',0.8,'Produce'],['Onion','1/2',0.3,'Produce']],prep:['Cook pasta as directed.','Cook ground beef to 160°F; add tomatoes and onion and simmer.','Combine and serve. Refrigerate extra portions within 2 hours.']},
+  {kind:'main', styles:['wholefood','balanced','highprotein','keto'], title:'Pork chops and broccoli', subtitle:'Simple skillet dinner', p:45,c:12,f:23, minutes:25, ing:[['Pork chop','6 oz cooked',3.2,'Protein'],['Broccoli','1 cup',0.7,'Produce'],['Olive oil','1 tbsp',0.2,'Fats']],prep:['Cook pork to at least 145°F and rest 3 minutes.','Steam broccoli and dress with olive oil.']},
+  {kind:'main', styles:['balanced','highprotein','mediterranean'], title:'Chicken and rice bowl', subtitle:'Great for packed lunches', p:43,c:52,f:12, minutes:25, ing:[['Chicken breast','5 oz cooked',2.2,'Protein'],['Rice','1 cup cooked',0.5,'Pantry'],['Mixed vegetables','1 cup',0.8,'Produce'],['Olive oil','1 tsp',0.1,'Fats']],prep:['Cook chicken to 165°F.','Cook rice and vegetables as directed.','Combine; refrigerate any extra portions promptly.']},
+  {kind:'main', styles:['balanced','highprotein','mediterranean'], title:'Tuna sandwich and apple', subtitle:'No-cook packed lunch', p:32,c:51,f:9, minutes:5, ing:[['Canned tuna','4 oz drained',1.4,'Protein'],['Whole wheat bread','2 slices',0.6,'Pantry'],['Apple','1',0.7,'Produce'],['Olive oil','1 tsp',0.1,'Fats']],prep:['Drain tuna and mix with olive oil.','Assemble sandwich and serve with apple. Keep cold until eating.']},
+  {kind:'main', styles:['wholefood','balanced','highprotein','keto','mediterranean'], title:'Chicken salad plate', subtitle:'Quick lunch with cooked chicken', p:43,c:9,f:24, minutes:5, ing:[['Chicken breast','5 oz fully cooked',2.2,'Protein'],['Lettuce','2 cups',0.7,'Produce'],['Cucumber','1/2',0.35,'Produce'],['Olive oil','1 tbsp',0.2,'Fats'],['Avocado','1/2',0.7,'Produce']],prep:['Use safely stored fully cooked chicken.','Combine with washed produce and olive oil.']},
+  {kind:'main', styles:['balanced','vegetarian','vegan','mediterranean'], title:'Bean and rice bowl', subtitle:'Affordable pantry dinner', p:20,c:83,f:10, minutes:15, ing:[['Black beans','1 cup canned, drained',1,'Pantry'],['Rice','1 cup cooked',0.5,'Pantry'],['Tomatoes','1/2 cup',0.4,'Produce'],['Olive oil','1 tsp',0.1,'Fats']],prep:['Heat beans and cooked rice until steaming hot.','Add chopped tomatoes and oil.']},
+  {kind:'main', styles:['balanced','vegetarian','vegan'], title:'Hummus and vegetable wrap', subtitle:'No-cook lunch', p:16,c:52,f:19, minutes:5, ing:[['Whole wheat tortilla','1 large',0.6,'Pantry'],['Hummus','1/2 cup',1.2,'Pantry'],['Cucumber','1/2',0.35,'Produce'],['Carrots','1/2 cup',0.4,'Produce']],prep:['Spread hummus on tortilla.','Add washed sliced vegetables and roll.']},
+  {kind:'snack', styles:['wholefood','balanced','highprotein','keto','vegetarian','mediterranean'], title:'Cheese and boiled eggs', subtitle:'Grab-and-go snack', p:19,c:2,f:20, minutes:2, ing:[['Eggs','2 hard-boiled',0.8,'Protein'],['Cheddar cheese','1 oz',0.5,'Dairy']],prep:['Use safely stored hard-boiled eggs and portion cheese.']},
+  {kind:'snack', styles:['wholefood','balanced','highprotein','vegetarian','mediterranean'], title:'Greek yogurt and berries', subtitle:'Two-minute snack', p:18,c:19,f:2, minutes:2, ing:[['Greek yogurt','3/4 cup',1.2,'Dairy'],['Berries','1/2 cup',0.75,'Produce']],prep:['Combine yogurt and washed berries.']},
+  {kind:'snack', styles:['balanced','vegetarian','vegan','mediterranean'], title:'Apple and peanut butter', subtitle:'No-cook snack', p:8,c:31,f:16, minutes:2, ing:[['Apple','1',0.7,'Produce'],['Peanut butter','2 tbsp',0.4,'Pantry']],prep:['Wash and slice apple; serve with peanut butter.']},
+  {kind:'breakfast', styles:['carnivore'], title:'Beef patties and eggs', subtitle:'Simple breakfast', p:48,c:1,f:30, minutes:15, ing:[['Ground beef','5 oz cooked',2.5,'Protein'],['Eggs','2',0.8,'Protein']],prep:['Cook beef patties to 160°F.','Cook eggs until firm.']},
+  {kind:'main', styles:['carnivore'], title:'Sirloin steak', subtitle:'Simple grilled meal', p:50,c:0,f:23, minutes:20, ing:[['Sirloin steak','7 oz cooked',5,'Protein']],prep:['Cook steak to at least 145°F and rest 3 minutes.']},
+
 ];
 
 /* ---------- plan generation ---------- */
@@ -335,50 +344,68 @@ function slotKinds(n: number): Kind[] {
   }
 }
 
-const disallowed: Partial<Record<DietaryRule, RegExp>> = {
-  glutenfree: /\b(oats|bread|wheat|barley|rye|flour|pasta|crackers|couscous|bulgur)\b/i,
-  dairyfree: /\b(milk|yogurt|cheese|whey|butter|cream|paneer|ghee)\b/i,
-  nutfree: /\b(almonds|peanuts|cashews|walnuts|pecans|pistachios|hazelnuts|peanut butter)\b/i,
-  soyfree: /\b(soy|tofu|tempeh|edamame|miso)\b/i,
-  eggfree: /\b(eggs|egg whites|egg)\b/i,
-  nopork: /\b(pork|bacon|ham|prosciutto|lard|pancetta|sausage)\b/i,
-  noshellfish: /\b(shrimp|prawn|crab|lobster|clam|mussel|oyster|scallop|shellfish)\b/i,
-  nobeef: /\b(beef|steak|chuck roast|beef jerky)\b/i,
-  nomeat: /\b(chicken|turkey|beef|steak|pork|bacon|ham|lamb|duck|jerky|sausage|roast beef|ground meat|meatballs|bone broth)\b/i,
-  nofish: /\b(salmon|tuna|cod|tilapia|trout|sardine|anchovy|fish|shrimp|prawn|crab|lobster|clam|oyster|scallop)\b/i,
-  norootveg: /\b(potato|potatoes|sweet potato|carrot|carrots|onion|onions|garlic|ginger|beet|beets|radish|turnip|yam|shallot|leek)\b/i,
-  noalcohol: /\b(wine|beer|alcohol|rum|brandy|vodka|mirin|cooking sherry)\b/i,
+const disallowed: Record<Exclude<DietaryRule, 'kosher' | 'halal'>, RegExp> = {
+  glutenfree: /\b(oats|bread|wheat|barley|rye|flour|pasta|bun|burger bun)\b/i,
+  dairyfree: /\b(milk|yogurt|cheese|whey|butter|cream)\b/i,
+  nutfree: /\b(almonds|peanuts|cashews|walnuts|pecans|pistachios|hazelnuts)\b/i,
+  soyfree: /\b(soy|tofu|tempeh|edamame)\b/i,
+  eggfree: /\b(eggs|egg whites)\b/i,
 };
-const dairyIngredient = /\b(milk|yogurt|cheese|whey|butter|cream|paneer|ghee)\b/i;
 export function recipeMatchesRules(r: Recipe, rules: DietaryRule[] = []): boolean {
   const names = r.ing.map(i => i[0]).join(' ');
   return rules.every(rule => {
-    if (rule === 'kosher' || rule === 'halal') return true; // never implies certification
-    if (rule === 'separatemeatdairy') return !(disallowed.nomeat!.test(names) && dairyIngredient.test(names));
-    if (rule === 'fastingplant') return !disallowed.nomeat!.test(names) && !disallowed.nofish!.test(names) && !dairyIngredient.test(names) && !disallowed.eggfree!.test(names);
-    return !disallowed[rule]?.test(names);
+    if (rule === 'kosher' || rule === 'halal') return true; // certification cannot be established from recipe names
+    return !disallowed[rule].test(names);
   });
 }
+/**
+ * Basic name-only conflict filter for user-entered ingredients.
+ * It detects some obvious conflicts with diet preferences; it is NOT an
+ * allergy, religious-certification, or ingredient-label verification tool.
+ * Always rely on the user's inspection of packaging and preparation.
+ */
 export function ingredientMatchesRules(name: string, rules: DietaryRule[] = []): boolean {
-  return rules.every(rule => !disallowed[rule]?.test(name));
+  const text = String(name || '').trim();
+  if (!text) return false;
+  return rules.every(rule =>
+    rule === 'kosher' || rule === 'halal' || !disallowed[rule].test(text)
+  );
 }
+
+/** Check all the currently named ingredients in a user-customized meal. */
 export function mealMatchesRules(meal: Meal, rules: DietaryRule[] = []): boolean {
-  return recipeMatchesRules({kind: 'main', styles: [], title: meal.title, subtitle: meal.subtitle,
-    p: meal.protein, c: meal.carb, f: meal.fat, ing: meal.ingredients.map(i => [i.name,i.qty,i.price,i.cat] as Ing), prep: meal.prep}, rules);
+  return meal.ingredients.every(ingredient =>
+    ingredientMatchesRules(ingredient.name, rules)
+  );
 }
-export function dietaryPrepNotes(rules: DietaryRule[]): string[] {
-  const notes: string[] = [];
-  if (rules.includes('kosher')) notes.push('Kosher: verify certification and approved equipment; check meat/dairy separation and waiting practices as applicable.');
-  if (rules.includes('halal')) notes.push('Halal: verify meat sourcing, certification, additives and preparation surfaces.');
-  if (rules.includes('separatemeatdairy')) notes.push('Keep meat and dairy ingredients, utensils and preparation separate as your practice requires.');
-  if (rules.includes('fastingplant')) notes.push('Confirm permitted foods, oils and dates for your specific fasting practice.');
-  if (rules.includes('norootveg')) notes.push('Check seasonings and packaged foods for root-derived ingredients.');
-  return notes;
+
+/** Safety-oriented preparation reminders. No certification or safety claim. */
+export function dietaryPrepNotes(rules: DietaryRule[] = []): string[] {
+  const notes: Partial<Record<DietaryRule, string>> = {
+    glutenfree: 'Check ingredients and sauces for gluten. Use separate utensils and surfaces to reduce cross-contact.',
+    dairyfree: 'Check packaged ingredients for milk-derived ingredients and avoid dairy cross-contact.',
+    nutfree: 'Check labels for nuts and shared-equipment warnings; avoid cross-contact during preparation.',
+    soyfree: 'Check labels for soy ingredients, including sauces, marinades, and processed products.',
+    eggfree: 'Check baked goods, sauces, dressings, and other products for egg ingredients.',
+    kosher: 'Verify appropriate certification and maintain your required separation and equipment practices.',
+    halal: 'Verify appropriate certification and preparation practices for meat, ingredients, and utensils.',
+  };
+  return [...new Set(rules)].map(rule => notes[rule]).filter((note): note is string => Boolean(note));
 }
+
 export function availableRecipeCount(p: Preferences): number {
   return RECIPES.filter(r => r.styles.includes(p.style) && recipeMatchesRules(r, p.rules)).length;
 }
 
+export const PROTEIN_CHOICES = ['Beef','Chicken','Pork','Eggs','Fish & seafood','Turkey','Beans & lentils','Plant-based proteins'] as const;
+const proteinPatterns: Record<string,RegExp> = {'Beef':/beef|steak|sirloin|chuck/i,'Chicken':/chicken/i,'Pork':/pork|bacon|ham|prosciutto/i,'Eggs':/\beggs?\b/i,'Fish & seafood':/salmon|tuna|cod|sardine|shrimp|fish/i,'Turkey':/turkey/i,'Beans & lentils':/beans|lentil|chickpea|hummus/i,'Plant-based proteins':/tofu|tempeh|edamame|lentil|beans|chickpea|hummus/i};
+function preferencePenalty(r:Recipe,p:Preferences):number {
+ const names=r.ing.map(i=>i[0]).join(' ');
+ const preferred=Array.isArray(p.preferredProteins)?p.preferredProteins.filter(k=>PROTEIN_CHOICES.some(choice=>choice===k)):[];
+ const match=preferred.some(k=>proteinPatterns[k]?.test(names));
+ // Turkey remains available, and an explicit preference removes its default penalty.
+ return (match?-16:0)+(/turkey/i.test(names)&&!preferred.includes('Turkey')?35:0);
+}
 export function generateMeals(p: Preferences): Meal[] {
   const kinds = slotKinds(p.mealsPerDay);
   const a = toMin(p.firstMeal);
@@ -403,7 +430,7 @@ export function generateMeals(p: Preferences): Meal[] {
           protein: candidate.protein + r.p,
           calories: candidate.calories + mealCalories({ protein: r.p, carb: r.c, fat: r.f }),
           cost: candidate.cost + cost,
-          score: candidate.score + count * 45 + (usage.get(r.title) || 0) * 7 + cost * 0.35 +
+          score: candidate.score + count * 45 + (usage.get(r.title) || 0) * 7 + cost * 0.35 + preferencePenalty(r,p) +
             ((RECIPES.indexOf(r) + day * (slot + 1)) % 11) * 0.015,
         });
       }
@@ -448,7 +475,8 @@ export function prepTasksFor(meals: Meal[]): PrepTask[] {
   const t: string[] = [];
   if (/potato/.test(names)) t.push('Roast potatoes and sweet potatoes.');
   if (/chicken/.test(names)) t.push('Cook chicken for the week.');
-  if (/ground (beef|turkey)/.test(names)) t.push('Brown ground beef or turkey.');
+  if (/ground beef/.test(names)) t.push('Cook ground beef to 160°F; chill extra portions promptly.');
+  if (/ground turkey/.test(names)) t.push('Cook ground turkey to 165°F; chill extra portions promptly.');
   if (/pork|chuck/.test(names)) t.push('Slow-cook pork shoulder or chuck roast.');
   if (/rice/.test(names)) t.push('Cook a batch of rice.');
   if (/egg/.test(names)) t.push('Boil eggs.');
@@ -508,6 +536,7 @@ export function normalizePlan(raw: any): SupportPlan {
   const prefs: Preferences = { ...DEFAULT_PREFS, ...(raw.preferences || {}) };
   if (!(prefs.style in STYLE_LABEL)) prefs.style = DEFAULT_PREFS.style;
   prefs.rules = Array.isArray(prefs.rules) ? prefs.rules.filter((r): r is DietaryRule => typeof r === 'string' && r in RULE_LABEL) : [];
+  prefs.preferredProteins = Array.isArray(prefs.preferredProteins) ? prefs.preferredProteins.filter(k=>PROTEIN_CHOICES.some(choice=>choice===k)) : [];
   prefs.calorieTarget = Number.isFinite(Number(prefs.calorieTarget)) && Number(prefs.calorieTarget) > 0
     ? Math.min(10000, Math.round(Number(prefs.calorieTarget))) : DEFAULT_PREFS.calorieTarget;
   const hasMeals = Array.isArray(raw.meals);
@@ -527,6 +556,8 @@ export function normalizePlan(raw: any): SupportPlan {
             : { id: String(i.id || uid()), name: String(i.name || ''), qty: String(i.qty || ''), price: Number(i.price) || 0, cat: String(i.cat || 'Other'), ...(i.alt?.name ? { alt: { name: String(i.alt.name), price: Number(i.alt.price) || 0 } } : {}) }
         ),
         prep: Array.isArray(m.prep) ? m.prep.map(String) : [],
+        nutritionReviewNeeded: m.nutritionReviewNeeded === true,
+        prepReviewNeeded: m.prepReviewNeeded === true,
       }))
     : base.meals;
   // Any meal with no usable time is spread across the eating window, in saved order, per day.
@@ -572,7 +603,7 @@ export function affordableMealOptions(plan: SupportPlan): AffordableOption[] {
       }).sort((a, b) => b.p - a.p || a.ing.reduce((sum, i) => sum + i[2], 0) - b.ing.reduce((sum, i) => sum + i[2], 0));
     const r = candidates[0];
     if (!r) continue;
-    const replacement: Meal = { ...meal, title: r.title, subtitle: r.subtitle, protein: r.p, carb: r.c, fat: r.f,
+    const replacement: Meal = { ...meal, title: r.title, subtitle: r.subtitle, protein: r.p, carb: r.c, fat: r.f, nutritionReviewNeeded: false, prepReviewNeeded: false,
       ingredients: r.ing.map(([name, qty, price, cat, an, ap]) => ({ id: uid(), name, qty, price, cat, ...(an ? { alt: { name: an, price: ap || 0 } } : {}) })), prep: [...r.prep] };
     const newCost = mealCost(replacement);
     options.push({ mealId: meal.id, day: meal.day, original: meal.title, replacement, oldCost, newCost, difference: oldCost - newCost });
@@ -581,25 +612,26 @@ export function affordableMealOptions(plan: SupportPlan): AffordableOption[] {
 }
 
 /** One source of compatible meal replacements for PLAN, SHOP and PREP. */
-export type MealSwapMode = 'cheaper' | 'nutrition' | 'different';
+export type MealSwapMode = 'cheaper' | 'nutrition' | 'different' | 'quick';
 export function mealSwapOptions(plan: SupportPlan, meal: Meal, mode: MealSwapMode): Meal[] {
   const eligible = RECIPES.filter(r => r.styles.includes(plan.preferences.style) && recipeMatchesRules(r, plan.preferences.rules) && r.title !== meal.title);
   const currentCost = mealCost(meal);
   const currentCalories = mealCalories(meal);
-  const kind: Kind = /snack|shake|fruit|nuts|seeds/i.test(meal.subtitle) ? 'snack' :
-    /breakfast|morning/i.test(meal.subtitle) || /breakfast|eggs|oat|yogurt|toast|scramble/i.test(meal.title) ? 'breakfast' : 'main';
+  const kind: Kind = RECIPES.find(r=>r.title===meal.title)?.kind ?? (/snack|shake|fruit|nuts|seeds/i.test(meal.subtitle) ? 'snack' :
+    /breakfast|morning/i.test(meal.subtitle) || /breakfast|eggs|oat|yogurt|toast|scramble/i.test(meal.title) ? 'breakfast' : 'main');
   const pool = eligible.filter(r => r.kind === kind);
   const score = (r: Recipe) => {
     const cost = r.ing.reduce((n, i) => n + i[2], 0);
     const cal = r.p * 4 + r.c * 4 + r.f * 9;
+    if (mode === 'quick') return (r.minutes ?? 999)*2 + preferencePenalty(r,plan.preferences) + cost;
     if (mode === 'cheaper') return cost * 100 + Math.abs(r.p - meal.protein) * 0.8;
     if (mode === 'nutrition') return Math.abs(r.p - meal.protein) * 1.5 + Math.abs(cal - currentCalories) / 12;
     const used = plan.meals.filter(m => m.title === r.title).length;
-    return used * 100 + Math.abs(cost - currentCost) * 2;
+    return used * 100 + Math.abs(cost - currentCost) * 2 + preferencePenalty(r,plan.preferences);
   };
-  return pool.filter(r => mode !== 'cheaper' || r.ing.reduce((n, i) => n + i[2], 0) < currentCost - 0.05)
+  return pool.filter(r => (mode !== 'cheaper' || r.ing.reduce((n, i) => n + i[2], 0) < currentCost - 0.05) && (mode !== 'quick' || (r.minutes != null && r.minutes <= 15)))
     .sort((a, b) => score(a) - score(b)).slice(0, 6).map(r => ({
-      ...meal, title: r.title, subtitle: r.subtitle, protein: r.p, carb: r.c, fat: r.f,
+      ...meal, title: r.title, subtitle: mode === 'quick' ? `${r.minutes} min estimate · ingredients ready` : r.subtitle, protein: r.p, carb: r.c, fat: r.f, nutritionReviewNeeded: false, prepReviewNeeded: false,
       ingredients: r.ing.map(([name, qty, price, cat, an, ap]) => ({ id: uid(), name, qty, price, cat, ...(an ? { alt: { name: an, price: ap || 0 } } : {}) })),
       prep: [...r.prep],
     }));
@@ -607,16 +639,26 @@ export function mealSwapOptions(plan: SupportPlan, meal: Meal, mode: MealSwapMod
 
 /** Replace a whole recipe; preserve meal id, day and time for history. */
 export function replacePlannedMeal(plan: SupportPlan, id: string, replacement: Meal): SupportPlan {
-  const meals = plan.meals.map(m => m.id === id ? { ...replacement, id: m.id, day: m.day, time: m.time } : m);
+  const meals = plan.meals.map(m => m.id === id ? { ...replacement, id: m.id, day: m.day, time: m.time, nutritionReviewNeeded: false, prepReviewNeeded: false } : m);
   return { ...plan, meals, bought: {}, prepTasks: prepTasksFor(meals) };
 }
 
 /** Replace matching ingredients across all meals. Prep instructions require manual review. */
 export function replaceShoppingIngredient(plan: SupportPlan, oldName: string, alternative: { name: string; price: number }): SupportPlan {
   const oldKey = ingKey(oldName);
-  const meals = plan.meals.map(m => ({ ...m, ingredients: m.ingredients.map(i => ingKey(i.name) === oldKey ?
-    { ...i, name: alternative.name, price: alternative.price, alt: undefined } : i) }));
-  return { ...plan, meals, bought: {}, onHand: { ...(plan.onHand || {}) }, prepTasks: prepTasksFor(meals) };
+  const meals = plan.meals.map(m => {
+    const changed = m.ingredients.some(i => ingKey(i.name) === oldKey);
+    return changed ? {
+      ...m,
+      nutritionReviewNeeded: true,
+      prepReviewNeeded: true,
+      ingredients: m.ingredients.map(i => ingKey(i.name) === oldKey ?
+        { ...i, name: alternative.name, price: alternative.price, alt: undefined } : i),
+    } : m;
+  });
+  const onHand = { ...(plan.onHand || {}) };
+  delete onHand[oldKey];
+  return { ...plan, meals, bought: {}, onHand, prepTasks: prepTasksFor(meals) };
 }
 
 /* ---------- shopping ---------- */

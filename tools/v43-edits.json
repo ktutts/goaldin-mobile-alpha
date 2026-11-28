@@ -1,0 +1,60 @@
+{
+  "app/health-data.android.tsx": [
+    {
+      "before": "import { router } from 'expo-router';",
+      "after": "import { router } from 'expo-router';\nimport WearableCoachPicker from '@/components/plus/WearableCoachPicker';\n// GOALDIN_V43_PLUS_WEARABLE \u2014 optional, explicitly selected readings only."
+    },
+    {
+      "before": "        {message && <Text style={styles.message}>{message}</Text>}",
+      "after": "        {measurements && <WearableCoachPicker readings={measurements.filter(row=>row.state==='data').map(row=>({\n          id: row.name==='Sleep sessions' ? 'sleep' as const : row.name==='Resting heart rate' ? 'rhr' as const : 'hrv' as const,\n          label:row.name, value:row.value, source:row.source || 'Health Connect (origin unavailable)', recordedAt:row.lastUpdated,\n        }))}/>}\n        {message && <Text style={styles.message}>{message}</Text>}"
+    },
+    {
+      "before": "No automatic wearable-data syncing, background monitoring, recovery scores, or AI access.",
+      "after": "No automatic wearable-data syncing, background monitoring or recovery scores. A verified PLUS user may explicitly select readings and then ask Coach once on TODAY."
+    }
+  ],
+  "app/health-data.ios.tsx": [
+    {
+      "before": "import { router } from 'expo-router';",
+      "after": "import { router } from 'expo-router';\nimport WearableCoachPicker from '@/components/plus/WearableCoachPicker';\n// GOALDIN_V43_PLUS_WEARABLE \u2014 optional, explicitly selected readings only."
+    },
+    {
+      "before": "      <View style={styles.notice}>\n        <Text style={styles.noticeTitle}>YOUR ENERGY TODAY</Text>",
+      "after": "      {lastChecked && <WearableCoachPicker readings={[\n        ...(records.sleep ? [{id:'sleep' as const,label:'Sleep records',value:records.sleep.value,\n          source:'Apple Health',recordedAt:records.sleep.detail}] : []),\n        ...(records.restingHeartRate ? [{id:'rhr' as const,label:'Resting heart rate',value:records.restingHeartRate.value,\n          source:'Apple Health',recordedAt:records.restingHeartRate.detail}] : []),\n        ...(records.hrv ? [{id:'hrv' as const,label:'Heart-rate variability (SDNN)',value:records.hrv.value,\n          source:'Apple Health',recordedAt:records.hrv.detail}] : []),\n      ]}/>}\n      <View style={styles.notice}>\n        <Text style={styles.noticeTitle}>YOUR ENERGY TODAY</Text>"
+    },
+    {
+      "before": "          shared with Circle, or sent to the Coach.",
+      "after": "          shared with Circle, or sent to the Coach unless you explicitly select PLUS readings and ask Coach on TODAY."
+    }
+  ],
+  "app/today.tsx": [
+    {
+      "before": "import { supabase } from '@/lib/supabase';",
+      "after": "import { supabase } from '@/lib/supabase';\nimport { Linking } from 'react-native';\nimport { getVerifiedPlusStatus } from '@/lib/plus/access';\nimport { clearWearableCoach, peekWearableCoach, wearableCoachContext, type PendingWearableCoach } from '@/lib/plus/wearableCoachBridge';\n// GOALDIN_V43_PLUS_WEARABLE: one-time wearable context with user approval, no cache of raw readings."
+    },
+    {
+      "before": "  const [freeDailyReport, setFreeDailyReport] = useState<FreeDailyReport>(emptyFreeDailyReport());",
+      "after": "  const [freeDailyReport, setFreeDailyReport] = useState<FreeDailyReport>(emptyFreeDailyReport());\n  const [wearablePending,setWearablePending] = useState<PendingWearableCoach|null>(peekWearableCoach());\n  const [wearableUsed,setWearableUsed] = useState<Record<CheckinKind,boolean>>({morning:false,midday:false,evening:false});\n  useFocusEffect(useCallback(()=>{setWearablePending(peekWearableCoach());},[]));"
+    },
+    {
+      "before": "    try {\n      const candidates = (dueToday.length ? [...dueToday",
+      "after": "    try {\n      // Health readings travel only on this explicitly requested first Coach reply.\n      // No raw measurements go in AsyncStorage check-in notes or follow-up history.\n      const selectedWearable = !followUp.trim() ? peekWearableCoach() : null;\n      if (selectedWearable) {\n        const plus = await getVerifiedPlusStatus();\n        if (!plus.active) throw new Error('PLUS could not be verified. No wearable readings were sent.');\n      }\n      const requestNote = selectedWearable\n        ? [note.trim().slice(0,1700),wearableCoachContext(selectedWearable)].join('\\n\\n') : note.trim();\n      const candidates = (dueToday.length ? [...dueToday"
+    },
+    {
+      "before": "          mode: 'checkin-coach', moment: kind, note: note.trim(),",
+      "after": "          mode: 'checkin-coach', moment: kind, note: requestNote,"
+    },
+    {
+      "before": "      setCheckinCoachResult(prev => ({ ...prev, [kind]: response }));",
+      "after": "      setCheckinCoachResult(prev => ({ ...prev, [kind]: response }));\n      if (selectedWearable) {\n        clearWearableCoach(); setWearablePending(null);\n        setWearableUsed(prev=>({...prev,[kind]:true}));\n      }"
+    },
+    {
+      "before": "  const checkinCoachCard = (kind: CheckinKind) => {",
+      "after": "  const wearableCoachSelection = wearablePending ? <View style={{backgroundColor:'#1E1A13',borderColor:'#8C6A30',borderWidth:1,borderRadius:12,padding:12,marginTop:10,gap:6}}>\n    <Text style={{color:GOLD_BRIGHT,fontWeight:'900',fontSize:11}}>\u265b PLUS \u00b7 SELECTED WEARABLE READINGS</Text>\n    {wearablePending.readings.map(r=><Text key={r.id} style={{color:'#F3E5CD',fontSize:12}}>{r.label}: {r.value} \u00b7 {r.source} \u00b7 {r.recordedAt || 'time unknown'}</Text>)}\n    <Text style={{color:'#CDBE9F',fontSize:11,lineHeight:17}}>These stay on this device until you tap ASK COACH. The selected readings and your relevant goal details are then sent for one response. No automatic sharing, no invented recovery score, no changes without your approval.</Text>\n    <Pressable accessibilityRole=\"button\" onPress={()=>{clearWearableCoach();setWearablePending(null);}} style={{padding:6,alignSelf:'flex-start'}}><Text style={{color:GOLD_BRIGHT,fontSize:11,fontWeight:'800'}}>DON'T SHARE THESE READINGS</Text></Pressable>\n  </View> : null;\n  const checkinCoachCard = (kind: CheckinKind) => {"
+    },
+    {
+      "before": "      {result ? <>",
+      "after": "      {result ? <> \n        {wearableUsed[kind] ? <View style={{marginTop:8,gap:6}}>\n          <Text style={{color:'#CAB68D',fontSize:11,fontWeight:'700'}}>MORE ABOUT RECOVERY \u00b7 RESEARCH SOURCES</Text>\n          {([\n            ['Sleep guidance \u00b7 CDC','https://www.cdc.gov/sleep/about/'],\n            ['Nutrition and training \u00b7 ACSM','https://pubmed.ncbi.nlm.nih.gov/26891166/'],\n            ['Hydration for active people \u00b7 NATA','https://pmc.ncbi.nlm.nih.gov/articles/PMC5634236/'],\n          ] as const).map(([label,url])=><Pressable key={url} accessibilityRole=\"link\" onPress={()=>void Linking.openURL(url)}>\n            <Text style={{color:GOLD_BRIGHT,fontSize:11,paddingVertical:4}}>{label} \u2197</Text>\n          </Pressable>)}\n          <Text style={{color:'#AFA390',fontSize:10}}>General research background, not proof that one wearable score determines readiness.</Text>\n        </View> : null}"
+    }
+  ]
+}

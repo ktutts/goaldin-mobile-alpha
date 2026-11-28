@@ -1,97 +1,127 @@
 {
-    "expo":  {
-                 "name":  "GOAL\u0027D IN",
-                 "slug":  "ktutts",
-                 "version":  "0.1.0",
-                 "orientation":  "portrait",
-                 "scheme":  "goaldin",
-                 "userInterfaceStyle":  "dark",
-                 "newArchEnabled":  true,
-                 "icon":  "./assets/images/goaldin-crown.png",
-                 "ios":  {
-                             "supportsTablet":  true,
-                             "bundleIdentifier":  "com.mygoaldin.app",
-                             "infoPlist":  {
-                                               "NSSpeechRecognitionUsageDescription":  "Allow $(PRODUCT_NAME) to use speech recognition.",
-                                               "NSMicrophoneUsageDescription":  "Allow $(PRODUCT_NAME) to use the microphone.",
-                                               "ITSAppUsesNonExemptEncryption":  false
-                                           }
-                         },
-                 "android":  {
-                                 "package":  "com.mygoaldin.app",
-                                 "versionCode":  4,
-                                 "permissions":  [
-                                                     "android.permission.SCHEDULE_EXACT_ALARM",
-                                                     "android.permission.health.READ_SLEEP",
-                                                     "android.permission.health.READ_RESTING_HEART_RATE",
-                                                     "android.permission.health.READ_HEART_RATE_VARIABILITY",
-                                                     "android.permission.MODIFY_AUDIO_SETTINGS",
-                                                     "android.permission.BLUETOOTH",
-                                                     "android.permission.BLUETOOTH_ADMIN",
-                                                     "android.permission.BLUETOOTH_CONNECT"
-                                                 ],
-                                 "adaptiveIcon":  {
-                                                      "foregroundImage":  "./assets/images/goaldin-crown.png",
-                                                      "backgroundColor":  "#090909"
-                                                  }
-                             },
-                 "plugins":  [
-                                 "expo-router",
-                                 "expo-font",
-                                 "@react-native-community/datetimepicker",
-                                 "expo-speech-recognition",
-                                 "expo-audio",
-                                 [
-                                     "react-native-audio-api",
-                                     {
-                                         "iosMicrophonePermission":  "Allow GOAL\u0027D IN to listen to an instrument while you use the tuner.",
-                                         "androidPermissions":  [
-                                                                    "android.permission.RECORD_AUDIO"
-                                                                ],
-                                         "androidForegroundService":  false
-                                     }
-                                 ],
-                                 "expo-asset",
-                                 "react-native-ble-plx",
-                                 "react-native-health-connect",
-                                 [
-                                     "expo-build-properties",
-                                     {
-                                         "android":  {
-                                                         "compileSdkVersion":  36,
-                                                         "targetSdkVersion":  36,
-                                                         "minSdkVersion":  26
-                                                     }
-                                     }
-                                 ],
-                                 [
-                                     "expo-image-picker",
-                                     {
-                                         "cameraPermission":  "Allow GOAL\u0027D IN to capture photos you choose for your progress and YOU page.",
-                                         "photosPermission":  "Allow GOAL\u0027D IN to select a photo for your YOU page or private progress records.",
-                                         "microphonePermission":  false
-                                     }
-                                 ],
-                                 [
-                                     "@kingstinct/react-native-healthkit",
-                                     {
-                                         "NSHealthShareUsageDescription":  "GOAL\u0027D IN reads sleep, resting heart rate and heart-rate variability only when you choose, to provide personal activity context. We do not upload these readings or share them with other users.",
-                                         "NSHealthUpdateUsageDescription":  false,
-                                         "background":  false
-                                     }
-                                 ]
-                             ],
-                 "experiments":  {
-                                     "typedRoutes":  true
-                                 },
-                 "extra":  {
-                               "router":  {
-
-                                          },
-                               "eas":  {
-                                           "projectId":  "c83115ce-eee9-4a35-a849-9d9b6b9d3f8c"
-                                       }
-                           },
-                 "owner":  "ktutts-team"
-             }
+  "expo": {
+    "name": "GOAL'D IN",
+    "slug": "ktutts",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "goaldin",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "icon": "./assets/images/goaldin-crown.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mygoaldin.app",
+      "buildNumber": "5",
+      "entitlements": {
+        "com.apple.developer.healthkit": true
+      },
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
+        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to use the microphone.",
+        "NSHealthShareUsageDescription": "GOAL'D IN reads sleep, resting heart rate, heart-rate variability and recorded heart rate only with your permission. Selected recovery readings may be shared with Coach only when you explicitly ask.",
+        "NSHealthUpdateUsageDescription": "GOAL'D IN requests permission to save activity information to Apple Health only when you choose to enable this feature.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "c83115ce-eee9-4a35-a849-9d9b6b9d3f8c"
+      }
+    },
+    "android": {
+      "package": "com.mygoaldin.app",
+      "versionCode": 8,
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_HEART_RATE_VARIABILITY",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.health.READ_HEART_RATE"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/goaldin-crown.png",
+        "backgroundColor": "#090909"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "@react-native-community/datetimepicker",
+      "expo-speech-recognition",
+      "expo-audio",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/goaldin-cues/warmup.wav",
+            "./assets/sounds/goaldin-cues/run.wav",
+            "./assets/sounds/goaldin-cues/walk.wav",
+            "./assets/sounds/goaldin-cues/cooldown.wav",
+            "./assets/sounds/goaldin-cues/rest.wav",
+            "./assets/sounds/goaldin-cues/work.wav",
+            "./assets/sounds/goaldin-cues/practice.wav",
+            "./assets/sounds/goaldin-cues/stretch.wav",
+            "./assets/sounds/goaldin-cues/focus.wav",
+            "./assets/sounds/goaldin-cues/break.wav",
+            "./assets/sounds/goaldin-cues/breathe.wav",
+            "./assets/sounds/goaldin-cues/lift.wav",
+            "./assets/sounds/goaldin-cues/hold.wav",
+            "./assets/sounds/goaldin-cues/prepare.wav",
+            "./assets/sounds/goaldin-cues/next.wav",
+            "./assets/sounds/goaldin-cues/finish.wav"
+          ]
+        }
+      ],
+      [
+        "react-native-audio-api",
+        {
+          "iosMicrophonePermission": "Allow GOAL'D IN to listen to an instrument while you use the tuner.",
+          "androidPermissions": [
+            "android.permission.RECORD_AUDIO"
+          ],
+          "androidForegroundService": false
+        }
+      ],
+      "expo-asset",
+      "react-native-ble-plx",
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+  "compileSdkVersion": 36,
+  "targetSdkVersion": 36,
+  "minSdkVersion": 26,
+  "enableMinifyInReleaseBuilds": true,
+  "enableShrinkResourcesInReleaseBuilds": true
+}
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow GOAL'D IN to capture photos you choose for your progress and YOU page.",
+          "photosPermission": "Allow GOAL'D IN to select a photo for your YOU page or private progress records.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "GOAL'D IN reads sleep, resting heart rate, heart-rate variability and recorded heart rate only with your permission. Selected recovery readings may be shared with Coach only when you explicitly ask.",
+          "NSHealthUpdateUsageDescription": "GOAL'D IN requests permission to save activity information to Apple Health only when you choose to enable this feature.",
+          "background": false
+        }
+      ]
+    ],
+    "owner": "ktutts-team",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
 }

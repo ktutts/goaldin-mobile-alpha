@@ -1,0 +1,20 @@
+[
+  {
+    "file": "app/workout-live.tsx",
+    "payload": "live.tsx.txt",
+    "original": "69a7b8d0e108ec4897d7372d925c401c553250cb111ad382aaf6d730da19d7c2",
+    "replacement": "cd68caf5f0053a1b52f4bc6d606b8f48ca5f9e7f1c12d31f425eb06647c442c8"
+  },
+  {
+    "file": "lib/smartTools/lockedCues.ts",
+    "payload": "lockedCues.ts.txt",
+    "original": null,
+    "replacement": "2a2f9fd38d79c364dd82a9b6a5fb8a31da663ff74e3932208ea1a3da6b3e888c"
+  },
+  {
+    "file": "lib/smartTools/nativeCues.ts",
+    "payload": "nativeCues.ts.txt",
+    "original": null,
+    "replacement": "7bab502f53ca07611c38f124337b7c24d9a0937dfd788fbf925eb84c9b343bd9"
+  }
+]

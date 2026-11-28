@@ -1,3 +1,4 @@
+import { useCirclePushRegistration } from '@/lib/circlePushRegistration';
 import { Stack, router, usePathname, useRootNavigationState } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,10 +13,13 @@ import {
 import * as Haptics from 'expo-haptics';
 import Svg, { Circle, Defs, Line, RadialGradient, Stop } from 'react-native-svg';
 import { useGoalReminderNavigation } from '@/lib/goalReminderNavigation';
+import { reconcileInactiveGoalReminders } from '@/lib/goalReminderLifecycle';
+import { supabase } from '@/lib/supabase';
+import { LegalAcceptanceGate } from '@/components/legal/LegalAcceptanceGate';
 
 /**
  * GOAL'D IN opening: navigation shell ready -> 100% -> full gold crown ->
- * single light-ring burst with one haptic -> fade directly into YOU.
+ * single light-ring burst with one haptic -> reveal TODAY.
  *
  * The ring reports navigation readiness ONLY; it does NOT claim goal,
  * profile, Health Connect, or remote data has finished synchronizing.
@@ -270,6 +274,7 @@ function OpeningCinematic({ navigationReady, onDone }: OpeningProps) {
 }
 
 export default function Layout() {
+  useCirclePushRegistration();
   const navigationState = useRootNavigationState();
   const navigationReady = !!navigationState?.key;
   const pathname = usePathname();
@@ -284,13 +289,20 @@ export default function Layout() {
   const handleReminderOpen = useCallback(() => setShowOpening(false), []);
   useGoalReminderNavigation({navigationReady, onOpenReminder: handleReminderOpen});
 
-  // Preload YOU under the overlay so the final fade reveals meaningful content.
-  // Do not change a direct goal link, a milestone session or an auth screen.
+  // Repair past versions: the database may already say ACHIEVED while Android
+  // still has its weekly alarms scheduled. Do this once at launch and after
+  // returning to the foreground. Never touch timers or daily check-ins.
   useEffect(() => {
-    if (showOpening && navigationReady && pathname === '/today') {
-      router.replace('/you');
-    }
-  }, [showOpening, navigationReady, pathname]);
+    void reconcileInactiveGoalReminders();
+    // A user signing in after the opening screen also gets stale reminders
+    // reconciled. Defer work outside Supabase's auth-change callback.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) setTimeout(() => { void reconcileInactiveGoalReminders(); }, 0);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Keep TODAY as the landing screen. Never redirect a deep link or a reminder.
 
   // Quick switching does not replay the cinematic. Allow meaningful returns,
   // but don't interrupt someone's active milestone/workout workspace.
@@ -298,6 +310,7 @@ export default function Layout() {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'background') backgroundedAt.current = Date.now();
       if (next === 'active') {
+        void reconcileInactiveGoalReminders();
         const at = backgroundedAt.current;
         backgroundedAt.current = null;
         if (at !== null && Date.now() - at >= REENTRY_AFTER_MS &&
@@ -321,6 +334,7 @@ export default function Layout() {
           onDone={() => setShowOpening(false)}
         />
       ) : null}
+      <LegalAcceptanceGate />
     </View>
   );
 }

@@ -1,0 +1,4 @@
+GOAL'D IN V48B — TOGETHER / Circle cleanup
+Requires V48A. Stop Expo, extract to project root, run node tools/install-v48b.cjs, node tests/test-v48b.cjs, node tests/test-v48.cjs, node tests/test-v48a.cjs, npx.cmd tsc --noEmit. Restart Expo if all pass.
+Only app/circle.tsx, components/CirclePeopleFeed.tsx and components/CircleNetworkHub.tsx change. Original files backed up as .bak. Installer rejects unexpected source before writing. Existing server RPCs, privacy scopes and explicit invite/send/publish approval remain. No SQL, packages or relay changes. No new public social network or group chat. Crown cheer uses existing server toggle, haptic on success. I'M IN opens an editable private message, not an RSVP. No push notification changes. Full TypeScript and physical two-account tests are required.
+ZONED IN engine separation and trainer mode remain V49A/V49B priorities; no workout code is modified.

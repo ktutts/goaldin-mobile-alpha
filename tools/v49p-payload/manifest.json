@@ -1,0 +1,26 @@
+[
+  {
+    "path": "app/discover.tsx",
+    "payload": "00.payload",
+    "before": "07bcddfc9376145493647fb85cef8516d7b9ec6dba610fbe0414b309b66169c3",
+    "after": "7c594fe44780e32ff958c6e1d2c99b6d87282ef1f10bad2ad7aaf2bc9ce5c276"
+  },
+  {
+    "path": "app/connected-devices.tsx",
+    "payload": "01.payload",
+    "before": "d3eacab8910bf07ff21d83080e93b2678c763621fedd81393f8a14fdafebd1c3",
+    "after": "889db3936fb656e92f5a8b74734266b6d388292aab170b762f81cd02e2fb9832"
+  },
+  {
+    "path": "lib/discoveryCollection.ts",
+    "payload": "02.payload",
+    "before": null,
+    "after": "abe088396adc48b517bc652e1fe33bdb0dfa562581b654692b08212c8c376bff"
+  },
+  {
+    "path": "components/DiscoveryTogether.tsx",
+    "payload": "03.payload",
+    "before": null,
+    "after": "f728e4fd406871e46a6fc34466da37bc79eb4ed0ee4afd77bb6a7d5567ab840e"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "path": "app/today.tsx",
+    "before": "5002aede4f0bcbe76103dd319b9e76ec1437829939fd3ddeb19e97a59dc9dc0f",
+    "after": "563c21bf025acb35b1f9ea801b88d23a9e86648eb15a7c85e510738061daf95e"
+  },
+  {
+    "path": "lib/freeDailyReport.ts",
+    "before": "87431b831354bd3bd78b9b5db1e9c322d27e4bbd7fe54488647e63679a27449e",
+    "after": "4ed099e5353e21d9d127d7c20994053e167e560acfe39b9c51464b5da095be62"
+  },
+  {
+    "path": "supabase/functions/shared/checkin-conversation.ts",
+    "before": null,
+    "after": "a0ad31078cf2b2366db512edaf115360095281bab26e2acaab26409afa30b1cb"
+  },
+  {
+    "path": "supabase/functions/shared/workout-guidance.ts",
+    "before": "54f0429ce4db8b34ba85eb434c9701b5ba8893812aade01692fc23b107bf2a34",
+    "after": "ced71fe9a7b7ef82cc162eb22f66c220c1a5ab4b038550f94511be089d66ca91"
+  },
+  {
+    "path": "supabase/functions/goal-coach/index.ts",
+    "before": "9d98a83ca282712a62422d3f012305ffe898997980a5f8d76b62a80508841c95",
+    "after": "3d6bad578d609048b91562bfcc166232c15ee003f555a54caea485be4cb133ad"
+  },
+  {
+    "path": "tests/test-v54-listen-first.cjs",
+    "before": null,
+    "after": "c1e28b1f4ecc419fba2a044b901e72ae93cde3adfb7fce902f0d7285ccb0fedb"
+  }
+]

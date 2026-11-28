@@ -1,4 +1,5 @@
 import type { GoalHorizon, PlanningMode } from '@/types/models';
+import { classifyJourneyStyle, starterChecklist } from '@/lib/journeyStyle';
 
 export type GoalClassification = {
   horizon: GoalHorizon;
@@ -30,6 +31,7 @@ type BuildMilestoneInput = {
   deadline?: string | null;
   horizon: GoalHorizon;
   planningMode: PlanningMode;
+  pathStyle?: 'checklist' | 'guided' | 'ongoing';
 };
 
 function daysUntil(deadline?: string | null): number | null {
@@ -143,6 +145,36 @@ export function buildMilestoneDrafts(
     .filter(Boolean)
     .join(' • ') || null;
 
+  const style = input.pathStyle ?? classifyJourneyStyle({ title, outcome });
+  if (style === 'ongoing') {
+    return [{
+      title: `Keep growing: ${target}`,
+      description: 'Reached when: I personally confirm a meaningful achievement in this ongoing practice. The practice itself continues.',
+      weight: 100, position: 0,
+      nextMove: {
+        title: `Make one meaningful move toward ${title.trim()}`,
+        estimatedMinutes: null,
+        whyThisMove: 'One practical action I can choose to take today.',
+        steps: ['Choose a manageable action that fits today.', 'Do what I choose and record what actually happened.'],
+      },
+    }];
+  }
+  if (style === 'checklist') {
+    const list = starterChecklist(title, outcome);
+    return [{
+      title: `Complete: ${list.outcome}`,
+      description: `Reached when: I confirm the practical arrangements or tasks are complete as I intended.`,
+      weight: 100,
+      position: 0,
+      nextMove: {
+        title: list.title,
+        estimatedMinutes: null,
+        whyThisMove: 'Work through the items that apply. Coach and Circle help are optional.',
+        steps: list.steps,
+      },
+    }];
+  }
+
   /*
    * QUICK GOAL
    * Example:
@@ -231,38 +263,21 @@ export function buildMilestoneDrafts(
     ];
   }
 
-  /*
-   * PROJECT / LONGER DEFINED GOAL
-   *
-   * Example:
-   * Build a website
-   * Launch an app
-   * Remodel the garage
-   */
-  return [
-    {
-      title: `Define the finish line`,
-      description,
-      weight: 10,
-      position: 0,
+  /* No invented halfway milestones for projects with an unknown route.
+   * One actual outcome remains in view while Coach adapts subsequent Moves. */
+  return [{
+    title: `Achieve: ${target}`,
+    description: `Reached when: I confirm the actual outcome has been achieved.`,
+    weight: 100,
+    position: 0,
+    nextMove: {
+      title: `Take the next useful action toward ${title.trim()}`,
+      estimatedMinutes: null,
+      whyThisMove: 'The route can adapt as actual work is recorded.',
+      steps: [
+        'Choose one manageable action that will move this goal forward.',
+        'Do the action and record what actually happened so Coach can help with the next Move.',
+      ],
     },
-    {
-      title: `Reach the first meaningful milestone`,
-      description: `Move ${target} from an idea into measurable progress.`,
-      weight: 25,
-      position: 1,
-    },
-    {
-      title: `Reach the halfway point`,
-      description: `Review progress and adjust the remaining path.`,
-      weight: 30,
-      position: 2,
-    },
-    {
-      title: `Finish: ${target}`,
-      description,
-      weight: 35,
-      position: 3,
-    },
-  ];
+  }];
 }

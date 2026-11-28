@@ -1,0 +1,103 @@
+import { Text, View } from 'react-native';
+
+/**
+ * GOAL'D IN V34: feature-first FREE vs PLUS checklist.
+ * Display only: membership authorization stays with the existing server checks.
+ * In the PLANNED section a check means planned for the tier, NOT available now.
+ */
+const GOLD = '#E8BA58';
+const CREAM = '#F1E2C9';
+const MUTED = '#BEB09A';
+const EDGE = '#66502D';
+const YES = '✓';
+const NO = '✕';
+
+type FeatureRow = { feature: string; free: boolean; plus: boolean; note?: string };
+
+const AVAILABLE_NOW: FeatureRow[] = [
+  { feature: 'Goals, Paths & milestones', free: true, plus: true },
+  { feature: 'Current Moves & progress', free: true, plus: true },
+  { feature: 'Everyday Coach guidance', free: true, plus: true },
+  { feature: 'Discovery, resources & saved links', free: true, plus: true },
+  { feature: 'Inner 5, Network & private sharing', free: true, plus: true },
+  { feature: 'Timers & activity tracking', free: true, plus: true },
+  { feature: 'Existing basic heart-rate tools', free: true, plus: true },
+  { feature: 'Compare 2–3 chosen public resources', free: false, plus: true, note: 'PLUS TESTING' },
+];
+
+const COMING_TO_PLUS: FeatureRow[] = [
+  { feature: 'Deeper Coach that adapts across goals', free: false, plus: true },
+  { feature: 'Advanced heart-rate zone coaching', free: false, plus: true },
+  { feature: 'Live workout cues & session insights', free: false, plus: true },
+  { feature: 'Expanded Smart Tools & connected insights', free: false, plus: true },
+  { feature: 'Enhanced Circle coordination', free: false, plus: true },
+];
+
+function StatusMark({ yes, planned = false }: { yes: boolean; planned?: boolean }) {
+  return <Text
+    accessibilityLabel={yes ? (planned ? 'Planned for this tier' : 'Included in this tier') : 'Not included'}
+    style={{ fontSize: 21, fontWeight: '900', textAlign: 'center', color: yes ? (planned ? '#C9AD6D' : GOLD) : '#858079' }}
+  >{yes ? YES : NO}</Text>;
+}
+
+function FeatureLine({ row, index, planned = false }: { row: FeatureRow; index: number; planned?: boolean }) {
+  return <View
+    style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: index % 2 === 0 ? '#191711' : '#120F0C', borderTopWidth: 1, borderTopColor: '#423723', paddingVertical: 10, paddingHorizontal: 9 }}
+  >
+    <View style={{ flex: 1, minWidth: 0, paddingRight: 7 }}>
+      <Text style={{ fontSize: 12.5, lineHeight: 17, fontWeight: '600', color: CREAM }}>{row.feature}</Text>
+      {row.note ? <Text style={{ color: GOLD, fontSize: 9, fontWeight: '800', letterSpacing: 0.7, marginTop: 3 }}>{row.note}</Text> : null}
+    </View>
+    <View style={{ width: 58, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: '#423723' }}>
+      <StatusMark yes={row.free} planned={planned}/>
+    </View>
+    <View style={{ width: 58, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: '#423723' }}>
+      <StatusMark yes={row.plus} planned={planned}/>
+    </View>
+  </View>;
+}
+
+export default function FreePlusComparison() {
+  return <View style={{ gap: 12 }}>
+    <View style={{ gap: 5 }}>
+      <Text style={{ color: CREAM, fontSize: 21, lineHeight: 27, fontWeight: '900' }}>Start FREE. Go further with PLUS.</Text>
+      <Text style={{ color: MUTED, fontSize: 13, lineHeight: 19 }}>
+        Compare features at a glance. PLUS includes everything in FREE.
+      </Text>
+    </View>
+
+    <View style={{ borderWidth: 1, borderColor: EDGE, borderRadius: 15, overflow: 'hidden' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#271C0F', paddingVertical: 12, paddingHorizontal: 9 }}>
+        <Text style={{ color: CREAM, fontWeight: '800', fontSize: 12, flex: 1 }}>FEATURE</Text>
+        <View style={{ width: 58, alignItems: 'center' }}>
+          <Text style={{ color: CREAM, fontWeight: '900', fontSize: 12 }}>FREE</Text>
+          <Text style={{ color: MUTED, fontSize: 11 }}>$0</Text>
+        </View>
+        <View style={{ width: 58, alignItems: 'center' }}>
+          <Text style={{ color: GOLD, fontWeight: '900', fontSize: 12 }}>PLUS</Text>
+          <Text style={{ color: GOLD, fontSize: 10 }}>$7.99*</Text>
+        </View>
+      </View>
+
+      <View style={{ backgroundColor: '#30240F', paddingVertical: 8, paddingHorizontal: 10 }}>
+        <Text style={{ color: GOLD, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>AVAILABLE NOW</Text>
+      </View>
+      {AVAILABLE_NOW.map((row, index) => <FeatureLine key={row.feature} row={row} index={index}/>)}
+
+      <View style={{ backgroundColor: '#30240F', paddingTop: 10, paddingBottom: 9, paddingHorizontal: 10, gap: 4 }}>
+        <Text style={{ color: GOLD, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>COMING TO PLUS — PLANNED</Text>
+        <Text style={{ color: CREAM, fontSize: 11, lineHeight: 15 }}>
+          Not available yet. Checks below show the planned tier, not working features.
+        </Text>
+      </View>
+      {COMING_TO_PLUS.map((row, index) => <FeatureLine key={row.feature} row={row} index={index} planned/>)}
+    </View>
+
+    <Text style={{ color: MUTED, fontSize: 11, lineHeight: 17 }}>
+      {YES} Included now (in AVAILABLE NOW). {NO} Not included. In the PLANNED section, {YES} means intended for PLUS later — not available yet.
+    </Text>
+    <Text style={{ color: MUTED, fontSize: 11, lineHeight: 17 }}>
+      *$7.99/month is a proposed future price, not an active subscription offer. PLUS resource comparisons are testing now for verified PLUS accounts and have usage limits. No purchase or upgrade is required on this screen. Existing basic HR features, goals and core Circle stay FREE.
+    </Text>
+  </View>;
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "path": "supabase/functions/shared/coach-allowance.ts",
+    "payload": "00.txt",
+    "before": null,
+    "after": "00317df303ed206d5dea8284d6bb8de9a550209eaa1df46affe5c3049a6abadd"
+  },
+  {
+    "path": "supabase/functions/goal-coach/index.ts",
+    "payload": "01.txt",
+    "before": "dae7554de6c07e8fc450f7bc3796125c648248245bfcc5fd79bf8af7dc38d8f4",
+    "after": "51b94447b6596bd3a25e5c57793127af1ee8929f9428136d50aaba4da33a9f21"
+  },
+  {
+    "path": "supabase/functions/plan-goal/index.ts",
+    "payload": "02.txt",
+    "before": "0eb567beabede73e6350dc8948fb57776a01b0e0173796bbf84c38a60085c1cd",
+    "after": "fda3994deaece43cff4fa5a40d3656fe8d50641ba3955b45df58d05b1da246af"
+  },
+  {
+    "path": "supabase/migrations/202611250001_v49h_coach_allowance.sql",
+    "payload": "03.txt",
+    "before": null,
+    "after": "27955ddf80dfbe3e2002167918a9b30c60df50447a219962b422d991073157c8"
+  },
+  {
+    "path": "lib/coachAllowance.ts",
+    "payload": "04.txt",
+    "before": null,
+    "after": "01888779b34a0f93287c8a2ca7be2724b9fc8183bf7d94187ea20cc1fd76f1eb"
+  },
+  {
+    "path": "components/plus/CoachAllowance.tsx",
+    "payload": "05.txt",
+    "before": null,
+    "after": "9a56fdd18f353991bac34e7fa0223b9a84ff2094e9a83edd031d8fed626f57be"
+  },
+  {
+    "path": "app/plus-preview.tsx",
+    "payload": "06.txt",
+    "before": "53642f98ae70a3079a594b4bd801983b72007fc8b4874243b8e11b45ee62688f",
+    "after": "1d2f0262337a4351b17b999befa79c8105ce9fed6afbcfa26619e1b86bf49033"
+  },
+  {
+    "path": "app/quick-action.tsx",
+    "payload": "07.txt",
+    "before": "bc970b8a73c494e2a658b836bff91ed7f53771ebc5c0d4b4e88742f3df146cd5",
+    "after": "a5bd90492d3fb472cca8393fcef0dee72bf07a45fae5b2d31afed0229ef34b41"
+  },
+  {
+    "path": "app/today.tsx",
+    "payload": "08.txt",
+    "before": "cf644a8b69afd76290ecee725e5dd6460019b581ae4a83f817af1d0b4b40ef51",
+    "after": "a8a86b0f37eca52954b73eb7e7af4af37e13e360ca039e4db443b6e51018ba2f"
+  },
+  {
+    "path": "tests/test-v49h.cjs",
+    "payload": "09.txt",
+    "before": null,
+    "after": "58df00da11427ab61b701e3f8a9ccac50e3c200ba1ff594a5a30e748c1c2277b"
+  }
+]

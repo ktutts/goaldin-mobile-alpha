@@ -38,8 +38,8 @@ export default function HealthData() {
         lineHeight: 25,
         marginTop: 20,
       }}>
-        Apple Health integration is not yet available
-        in this iPhone test build.
+        Native health data is unavailable in this environment.
+        Use the installed iOS or Android development or testing build.
 
         Your goals, progress, and other GOAL'D IN
         tools remain available.

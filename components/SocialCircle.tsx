@@ -1,10 +1,11 @@
+import CircleAvatar from '@/components/CircleAvatar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View, ScrollView } from 'react-native'; // GOALDIN V36 IOS QA
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 
-const G = '#E8B93A', C = '#101010', T = '#F4F1E8', M = '#9C9A92', LINE = '#2A2A2A';
+const G = '#FFE08A', C = '#101010', T = '#F4F1E8', M = '#9C9A92', LINE = '#2A2A2A';
 const TODAY_ROUTE = '/today'; // change to your Today / Next Move route
 const MAX_CIRCLE = 5;
 
@@ -26,6 +27,7 @@ export default function Social() {
   const [uid, setUid] = useState('');
   const [myCode, setMyCode] = useState('');
   const [entry, setEntry] = useState('');
+  const [inviteEntryOpen, setInviteEntryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [goals, setGoals] = useState<CircleGoal[]>([]);
@@ -100,7 +102,7 @@ export default function Social() {
     const code = entry.trim();
     if (!code) return;
     const ok = await act(() => supabase.rpc('request_connection', { p_code: code }));
-    if (ok) { setEntry(''); Alert.alert('Request sent', 'They will see your request under YOU → YOUR CIRCLE → INNER 5.'); }
+    if (ok) { setEntry(''); Alert.alert('Request sent', 'They will see it in their Social tab.'); }
   }
 
   function confirmRemove(m: Member) {
@@ -142,7 +144,7 @@ export default function Social() {
       <View style={[s.card, { marginTop: 18 }]}>
         <Text style={s.big}>Your circle is not ready yet.</Text>
         <Text style={s.muted}>{setupError}</Text>
-        <Text style={s.muted}>If this is the first time, run circle.sql in the Supabase SQL editor, then reopen this tab.</Text>
+        <Text style={s.muted}>The private Circle tables and permissions may not be installed yet. Ask the developer to review the included Circle schema before enabling invitations.</Text>
         <Pressable style={s.secondary} onPress={() => { setLoading(true); void load(); }}><Text style={s.secondaryText}>TRY AGAIN</Text></Pressable>
       </View>
     );
@@ -159,22 +161,32 @@ export default function Social() {
     <View>
       {/* ----- connect ----- */}
       <Head title={`YOUR CIRCLE · ${accepted.length}/${MAX_CIRCLE}`} />
-      <View style={s.card}>
-        <Text style={s.cap}>YOUR INVITE CODE</Text>
-        <Text style={s.code}>{myCode ? (myCode.match(/.{1,4}/g) || []).join(' ') : '—'}</Text>
-        <Text style={s.muted}>Give it to someone you trust. Only people with your code can request to connect, and you approve each one.</Text>
-        <Pressable
-          style={s.primary}
-          onPress={() => void Share.share({ message: `Connect with me in GOAL'D IN's Inner 5. Open YOU → YOUR CIRCLE → INNER 5, enter my code, and request a connection. I'll approve it before anything is shared. Code: ${(myCode.match(/.{1,4}/g) || []).join(' ')}` })}
-          disabled={!myCode}
-        >
-          <Text style={s.primaryText}>SHARE MY CODE</Text>
-        </Pressable>
-        <Text style={[s.cap, { marginTop: 20 }]}>HAVE A CODE?</Text>
-        <View style={s.row}>
-          <TextInput value={entry} onChangeText={(v) => setEntry(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))} placeholder="Enter their code" placeholderTextColor={M} style={[s.input, { flex: 1 }]} autoCapitalize="characters" autoCorrect={false} maxLength={12} />
-          <Pressable style={s.addBtn} onPress={() => void connect()} disabled={busy}><Text style={s.addBtnText}>CONNECT</Text></Pressable>
+      <View style={[s.card,s.inviteCompact]}>
+        <View style={s.inviteCompactRow}>
+          <View style={{flex:1,minWidth:0}}>
+            <Text style={s.cap}>YOUR INVITE CODE</Text>
+            <Text selectable style={s.inviteCompactCode} numberOfLines={1}>{myCode ? (myCode.match(/.{1,4}/g) || []).join(' ') : '—'}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Share your invite code" style={s.inviteShare}
+            onPress={() => void Share.share({ message: `Join my circle on Goal'D In. Open YOU → YOUR CIRCLE → INNER 5, and enter my code: ${(myCode.match(/.{1,4}/g) || []).join(' ')}` })}
+            disabled={!myCode}>
+            <Ionicons name="share-outline" color="#110C05" size={17}/>
+            <Text style={s.inviteShareText}>SHARE</Text>
+          </Pressable>
         </View>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:inviteEntryOpen}}
+          style={s.inviteToggle} onPress={()=>setInviteEntryOpen(v=>!v)}>
+          <Text style={s.inviteToggleText}>Have someone else's code?</Text>
+          <Ionicons name={inviteEntryOpen?'chevron-up':'chevron-down'} color={G} size={18}/>
+        </Pressable>
+        {inviteEntryOpen && <View style={[s.row,{marginTop:6}]}>
+          <TextInput value={entry} onChangeText={(v) => setEntry(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
+            placeholder="Enter their code" placeholderTextColor={M} style={[s.input, { flex: 1 }]}
+            autoCapitalize="characters" autoCorrect={false} maxLength={12}/>
+          <Pressable style={s.addBtn} onPress={() => void connect()} disabled={busy || entry.length !== 12}>
+            <Text style={s.addBtnText}>CONNECT</Text>
+          </Pressable>
+        </View>}
       </View>
 
       {incoming.map((m) => (
@@ -204,7 +216,7 @@ export default function Social() {
         accepted.map((m) => (
           <View key={m.conn_id} style={s.card}>
             <View style={s.row}>
-              <View style={s.avatar}><Text style={s.avatarText}>{(m.display_name || '?').slice(0, 1).toUpperCase()}</Text></View>
+              <CircleAvatar memberId={m.member_id} name={m.display_name || 'Partner'} size={44}/>
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={s.big}>{m.display_name || 'Partner'}</Text>
                 {!!m.tagline && <Text style={s.muted} numberOfLines={2}>{m.tagline}</Text>}
@@ -318,19 +330,22 @@ export default function Social() {
       ))}
 
       {/* ----- push note sheet ----- */}
-      <Modal visible={!!pushFor} transparent animationType="slide" onRequestClose={() => setPushFor(null)}>
+      <Modal visible={!!pushFor} transparent animationType="slide" onRequestClose={() => Keyboard.dismiss()}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.overlay}>
-          <Pressable style={{ flex: 1 }} onPress={() => setPushFor(null)} />
-          <View style={s.sheet}>
+          <Pressable style={{ flex: 1 }} onPress={() => Keyboard.dismiss()} />
+          <View style={[s.sheet,{maxHeight:'95%'}]}><ScrollView keyboardShouldPersistTaps="handled" style={{flexShrink:1}}>
             <View style={s.handle} />
             <Text style={s.cap}>{pushFor ? nameOf(pushFor.owner_id).toUpperCase() : ''}</Text>
             <Text style={s.big}>{pushFor?.title}</Text>
             <TextInput value={msg} onChangeText={setMsg} placeholder="One useful sentence" placeholderTextColor={M} style={[s.input, { minHeight: 70, textAlignVertical: 'top' }]} multiline maxLength={140} />
+            <Pressable accessibilityRole="button" onPress={() => Keyboard.dismiss()} style={{ alignSelf: 'flex-end', paddingVertical: 10, paddingHorizontal: 8 }}><Text style={s.link}>DONE TYPING</Text></Pressable>
             <Text style={[s.muted, { textAlign: 'right' }]}>{msg.length}/140 · one note per goal every 24 hours</Text>
             <Pressable style={s.primary} onPress={() => void sendPush()} disabled={busy || !msg.trim()}><Text style={s.primaryText}>{busy ? 'SENDING…' : 'SEND'}</Text></Pressable>
-            <Pressable style={s.secondary} onPress={() => setPushFor(null)}><Text style={s.secondaryText}>CANCEL</Text></Pressable>
-          </View>
+            <Pressable style={s.secondary} onPress={() => { Keyboard.dismiss(); setPushFor(null); }}><Text style={s.secondaryText}>CANCEL</Text></Pressable>
+          </ScrollView></View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -361,6 +376,13 @@ const s = StyleSheet.create({
   head: { marginTop: 28, marginBottom: 12 },
   headT: { color: T, fontSize: 14, fontWeight: '900', letterSpacing: 1.6 },
   card: { backgroundColor: C, borderWidth: 1, borderColor: LINE, borderRadius: 20, padding: 18, marginBottom: 10 },
+  inviteCompact:{paddingVertical:12,paddingHorizontal:14},
+  inviteCompactRow:{flexDirection:'row',alignItems:'center',gap:9},
+  inviteCompactCode:{color:G,fontSize:17,fontWeight:'900',letterSpacing:1,marginTop:4},
+  inviteShare:{flexDirection:'row',alignItems:'center',gap:5,backgroundColor:G,borderRadius:10,paddingHorizontal:12,paddingVertical:10},
+  inviteShareText:{color:'#110C05',fontSize:11,fontWeight:'900'},
+  inviteToggle:{borderTopWidth:1,borderTopColor:'#2F291B',marginTop:11,paddingTop:10,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  inviteToggleText:{color:'#D6C8A6',fontSize:12,fontWeight:'700'},
   cardGold: { backgroundColor: '#14110A', borderColor: '#4A3C14' },
   cap: { color: M, fontSize: 11, fontWeight: '800', letterSpacing: 1.6 },
   big: { color: T, fontSize: 17, fontWeight: '800', marginTop: 4 },

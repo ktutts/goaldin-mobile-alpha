@@ -1,0 +1,1 @@
+Run node tools\install-v49a.cjs, then node tests\test-v49a.cjs, node tests\test-v48.cjs, node tests\test-v48a.cjs, node tests\test-v48b.cjs, npx.cmd tsc --noEmit. See packages/README.md after installing. No SQL or dependency changes. Backups under backups/v49a-*.

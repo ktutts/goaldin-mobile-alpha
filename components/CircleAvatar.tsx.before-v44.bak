@@ -1,0 +1,33 @@
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { supabase } from '@/lib/supabase';
+
+type Props = { memberId: string; name: string; size?: number; fallback?: 'crown'; refreshKey?: number };
+
+export default function CircleAvatar({ memberId, name, size = 48, fallback, refreshKey = 0 }: Props) {
+  const [uri, setUri] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    async function loadAvatar() {
+      setUri(null);
+      if (!memberId) return;
+      const { data, error } = await supabase.rpc('circle_member_avatar', { p_member_id: memberId });
+      if (error || !data || !active) return;
+      const { data: signed, error: signError } = await supabase.storage.from('circle-avatars').createSignedUrl(data, 300);
+      if (!signError && signed?.signedUrl && active) setUri(signed.signedUrl);
+    }
+    void loadAvatar();
+    return () => { active = false; };
+  }, [memberId, refreshKey]));
+  const initials = (name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('');
+  return <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
+    {uri ? <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2 }} onError={() => setUri(null)} />
+      : fallback === 'crown' ? <Svg width={size * 0.51} height={size * 0.42} viewBox="0 0 64 50"><Path d="M5 12 L18 25 L31 5 L45 25 L59 12 L53 41 L11 41 Z" fill="#D5A23D" stroke="#FFF0B5" strokeWidth="2.5" strokeLinejoin="round"/><Path d="M13 35 H51" stroke="#FFF5CC" strokeWidth="3" strokeLinecap="round"/><Path d="M12 45 H52" stroke="#E5B653" strokeWidth="4" strokeLinecap="round"/></Svg> : <Text style={[styles.initials, { fontSize: size * 0.34 }]}>{initials}</Text>}
+  </View>;
+}
+const styles = StyleSheet.create({
+  avatar: { backgroundColor: '#1A1608', borderWidth: 1, borderColor: '#E8B93A', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  initials: { color: '#E8B93A', fontWeight: '900' },
+});

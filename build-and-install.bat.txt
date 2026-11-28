@@ -1,0 +1,45 @@
+@echo off
+cd /d C:\Projects\goaldin-mobile-alpha
+
+set GRADLE_USER_HOME=C:\GradleFresh
+
+echo.
+echo ==========================
+echo BUILDING GOAL'D IN
+echo ==========================
+echo.
+
+cd android
+
+call gradlew.bat assembleDebug --no-daemon --max-workers=1 --no-parallel --no-watch-fs
+
+if errorlevel 1 (
+    echo.
+    echo BUILD FAILED
+    pause
+    exit /b 1
+)
+
+echo.
+echo ==========================
+echo BUILD SUCCESSFUL
+echo INSTALLING...
+echo ==========================
+echo.
+
+"%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r ".\app\build\outputs\apk\debug\app-debug.apk"
+
+if errorlevel 1 (
+    echo.
+    echo INSTALL FAILED
+    pause
+    exit /b 1
+)
+
+echo.
+echo ==========================
+echo GOAL'D IN INSTALLED
+echo ==========================
+echo.
+
+pause

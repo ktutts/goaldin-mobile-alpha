@@ -1,0 +1,7 @@
+GOAL'D IN V49J — TODAY & MEAL FLOW
+Install after V49I. No SQL, Supabase deployment, dependencies or native changes.
+- TODAY keeps existing imagery/official brand buttons. A cached complete daily Discovery with no explore/skip decision has a highlighted border and two gentle pulses, honoring reduced motion; no extra AI calls on home load. If no idea is cached, reveal still requests one on tap. This is an availability indicator, not a validated quality score.
+- Circle shows a real unread notification count and warm highlight; badge opens notifications. No synthetic activity. Check-in brightens until saved, then shows checkmark and VIEW CHECK-IN. WHAT CAN HELP is compact when collapsed only.
+- Meal planner prioritizes next planned meal, shop/prep shortcuts, actual food log, recent foods, optional macro editor and confirmation after actual saved writes. Recent food titles are suggestions, not automatic consumption. Existing recipe editing, weekly planning, diet rules, shopping, prep, hydration and nutrition logging remain.
+- No changes to Level Up rules, wearable integration, membership or AI allowance enforcement. No automatic nutrition analysis from unrecognized foods.
+INSTALL: node tools\install-v49j.cjs then node tests\test-v49j.cjs, node tests\test_food_quantity.cjs, node tests\test_meal_amount.cjs, npx.cmd tsc --noEmit. Restart Expo. Full project type check and device UI testing are required. Installer checks exact file hashes and creates backups.

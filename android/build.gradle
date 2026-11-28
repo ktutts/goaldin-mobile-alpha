@@ -22,3 +22,15 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
+subprojects { subproject ->
+    if (subproject.name == 'react-native-nitro-modules') {
+        subproject.tasks.configureEach { task ->
+            if (
+                task.name.startsWith('buildCMakeDebug') ||
+                task.name == 'externalNativeBuildDebug'
+            ) {
+                task.doNotTrackState('Windows native library reparse-point workaround')
+            }
+        }
+    }
+}

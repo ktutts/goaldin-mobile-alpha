@@ -1,0 +1,50 @@
+[
+  {
+    "path": "lib/earnedMomentum.ts",
+    "before": null,
+    "after": "abd66eadc9da13b94282bb9d8a13ffee3616ba18b9d8b3fbf9fe6531b0a352fd",
+    "payload": "00.txt"
+  },
+  {
+    "path": "lib/earnedMomentumStore.ts",
+    "before": null,
+    "after": "caf3b6f0da1e86187218d9e985bd046da33f151a7bbae65256ee5c25df5ca7c8",
+    "payload": "01.txt"
+  },
+  {
+    "path": "components/EarnedCelebration.tsx",
+    "before": null,
+    "after": "249b0a43a63489e14336be5e42b9d2c810c9a7bd10de166cbc4f1a6269794862",
+    "payload": "02.txt"
+  },
+  {
+    "path": "components/EarnedMomentumCard.tsx",
+    "before": null,
+    "after": "40f29a933f29bdc1b832261f2b10f7b5fb76f210e66dbb86bfebd5c2de98ccb9",
+    "payload": "03.txt"
+  },
+  {
+    "path": "components/CirclePeopleFeed.tsx",
+    "before": "abd00b12e2d9fc4ccb67a4cd6820265afc09d963a39116465af3f86711ddcf4d",
+    "after": "6d21ebd7ed3a09abcbccbe442f85383f10b483b2cec6199e41722ab47713c7a4",
+    "payload": "04.txt"
+  },
+  {
+    "path": "components/QuickActivityReceipt.tsx",
+    "before": "2dfaf3d7feeb32fe346cc0d142d1442d74118e406e516982768da140f85ecb05",
+    "after": "742e6605d03a339ccf1de7f9f06380560d3326c814f6511b2b81e027562b23fb",
+    "payload": "05.txt"
+  },
+  {
+    "path": "app/today.tsx",
+    "before": "0313c6a73a25799f6c799190d74817987ee0f799ec8a365d6608be0b8ac032b6",
+    "after": "c915d85c6ffd9192f63719d32118ddabdf4ae2cf871692315efde9982003eed7",
+    "payload": "06.txt"
+  },
+  {
+    "path": "tests/test-v49i.cjs",
+    "before": "20aa0745b72e03a24f22e1267590bd57857d6895cd40618ad8f19def6b62406c",
+    "after": "184c3acb63a7a5ecea6f898ac89a6a1912b6abd4e0de5e66f708146c997cf940",
+    "payload": "07.txt"
+  }
+]

@@ -1,0 +1,46 @@
+[
+  {
+    "path": "app/workout-live.tsx",
+    "created": false
+  },
+  {
+    "path": "components/WorkoutLibrary.tsx",
+    "created": false
+  },
+  {
+    "path": "components/WorkoutStudio.tsx",
+    "created": true
+  },
+  {
+    "path": "packages/zoned-in-engine/core/index.ts",
+    "created": false
+  },
+  {
+    "path": "packages/zoned-in-engine/core/program.ts",
+    "created": true
+  },
+  {
+    "path": "packages/zoned-in-engine/core/standaloneClock.ts",
+    "created": false
+  },
+  {
+    "path": "packages/zoned-in-engine/core/workoutTemplates.ts",
+    "created": false
+  },
+  {
+    "path": "tests/test-v48.cjs",
+    "created": false
+  },
+  {
+    "path": "tests/test-v49b.cjs",
+    "created": true
+  },
+  {
+    "path": "tv-preview/index.html",
+    "created": false
+  },
+  {
+    "path": "tv-preview/local-relay.mjs",
+    "created": false
+  }
+]

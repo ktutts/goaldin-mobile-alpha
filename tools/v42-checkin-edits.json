@@ -1,0 +1,90 @@
+{
+  "app/today.tsx": [
+    {
+      "before": "// GOALDIN_V41_EVENING_REPORT — available at night without an extra check-in",
+      "after": "// GOALDIN_V41_EVENING_REPORT — available at night without an extra check-in\n// GOALDIN_V42_ALL_CHECKINS_COACH — equal coaching morning, midday, evening"
+    },
+    {
+      "before": "  const [middayOpen, setMiddayOpen] = useState(false);",
+      "after": "  const [middayOpen, setMiddayOpen] = useState(false);\n  const [showAlternateCheckins, setShowAlternateCheckins] = useState(false);"
+    },
+    {
+      "before": "midday: composeDailyCoachNote(priorMiddayNote ?? '', savedFreeReport),",
+      "after": "midday: composeDailyCoachNote(priorMiddayNote ?? '', savedFreeReport, 'midday'),"
+    },
+    {
+      "before": "const coachNote = composeDailyCoachNote(note, freeDailyReport);\n      if (note) await AsyncStorage.setItem(key, note);",
+      "after": "const coachNote = composeDailyCoachNote(note, freeDailyReport, 'midday');\n      if (note) await AsyncStorage.setItem(key, note);"
+    },
+    {
+      "before": ": kind === 'midday' ? composeDailyCoachNote(middayNote, freeDailyReport)",
+      "after": ": kind === 'midday' ? composeDailyCoachNote(middayNote, freeDailyReport, 'midday')"
+    },
+    {
+      "before": "disabled={morningSaving || !!checkinCoachBusy || (!morningNote.trim() && !hasFreeDailyReport(freeDailyReport))}",
+      "after": "disabled={morningSaving || !!checkinCoachBusy}"
+    },
+    {
+      "before": "disabled={middaySaving || !!checkinCoachBusy || (!middayNote.trim() && !hasFreeDailyReport(freeDailyReport))}",
+      "after": "disabled={middaySaving || !!checkinCoachBusy}"
+    },
+    {
+      "before": "disabled={eveningSaving || !!checkinCoachBusy || (!eveningNote.trim() && !hasFreeDailyReport(freeDailyReport))}",
+      "after": "disabled={eveningSaving || !!checkinCoachBusy}"
+    },
+    {
+      "before": "onPress={() => void saveMiddayNote(true)} style={[n.checkinPrimaryButton, !middayNote.trim() && !hasFreeDailyReport(freeDailyReport) && {opacity:0.5}]}>",
+      "after": "onPress={() => void saveMiddayNote(true)} style={n.checkinPrimaryButton}>"
+    },
+    {
+      "before": "onPress={() => void saveMorningNote(true)} style={[n.checkinPrimaryButton, !morningNote.trim() && !hasFreeDailyReport(freeDailyReport) && {opacity:0.5}]}>",
+      "after": "onPress={() => void saveMorningNote(true)} style={n.checkinPrimaryButton}>"
+    },
+    {
+      "before": "marginTop: 8, opacity: (eveningNote.trim() || hasFreeDailyReport(freeDailyReport)) ? 1 : 0.5 }}>",
+      "after": "marginTop: 8 }}>"
+    },
+    {
+      "before": "\n              onChange={report => { setFreeDailyReport(report); setMorningSaved(false); setMiddaySaved(false); clearCheckinCoach('morning'); clearCheckinCoach('midday'); }}",
+      "after": "\n              onChange={report => { setFreeDailyReport(report); setMorningSaved(false); setMiddaySaved(false); setEveningSaved(false); clearCheckinCoach('morning'); clearCheckinCoach('midday'); clearCheckinCoach('evening'); }}"
+    },
+    {
+      "before": "\n                onChange={report => { setFreeDailyReport(report); setMorningSaved(false); setMiddaySaved(false); clearCheckinCoach('morning'); clearCheckinCoach('midday'); }}",
+      "after": "\n                onChange={report => { setFreeDailyReport(report); setMorningSaved(false); setMiddaySaved(false); setEveningSaved(false); clearCheckinCoach('morning'); clearCheckinCoach('midday'); clearCheckinCoach('evening'); }}"
+    },
+    {
+      "before": "<Text style={n.middayWriteTitle}>WHAT HAVE YOU DONE SO FAR?</Text>",
+      "after": "<Text style={n.middayWriteTitle}>WHAT HAVE YOU DONE SO FAR?</Text>\n            <Text style={n.middayWriteHint}>Optional. You can ask Coach about today even without writing a note.</Text>"
+    },
+    {
+      "before": "<Text style={n.middayPrivacy}>Your daily report and note stay on this device until you choose Ask Coach. That sends the report, your message, relevant active Path details and energy choice for suggestions about recovery and today's goals. Nothing changes automatically; never shared with Circle.</Text>",
+      "after": "<Text style={n.middayPrivacy}>Save privately, or tap Ask Coach for midday recovery and goal suggestions. Only that tap sends your report and note (if entered), selected energy, recorded Move count and relevant goal details. Nothing changes automatically; never shared with Circle.</Text>"
+    },
+    {
+      "before": "        {discoveryError ? <Text style={[n.discoveryError,{marginHorizontal:22,marginTop:7}]}>{discoveryError}</Text> : null}",
+      "after": "        {/* Optional access to any check-in; only one full check-in is displayed at a time. */}\n        <View style={{ marginHorizontal: 18, marginBottom: 8 }}>\n          <Pressable accessibilityRole=\"button\" accessibilityState={{expanded: showAlternateCheckins}}\n            onPress={() => setShowAlternateCheckins(open => !open)}\n            style={{ alignSelf: 'flex-end', minHeight: 32, paddingHorizontal: 5, flexDirection: 'row', alignItems: 'center', gap: 6 }}>\n            <Text style={{ color: '#C8B891', fontSize: 10, fontWeight: '800' }}>OTHER CHECK-INS</Text>\n            <Ionicons name={showAlternateCheckins ? 'chevron-up' : 'chevron-down'} size={14} color={GOLD_BRIGHT}/>\n          </Pressable>\n          {showAlternateCheckins ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 7 }}>\n            {CHECKINS.map(kind => <Pressable key={kind} accessibilityRole=\"button\"\n              accessibilityLabel={`Open ${kind} check-in with Coach`}\n              onPress={() => {\n                setShowAlternateCheckins(false);\n                setMorningOpen(kind === 'morning'); setMiddayOpen(kind === 'midday'); setEveningOpen(kind === 'evening');\n              }}\n              style={{ borderColor: '#7B6338', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#211C16' }}>\n              <Text style={{ color: '#F4D68D', fontSize: 11, fontWeight: '800' }}>{kind.toUpperCase()}</Text>\n            </Pressable>)}\n          </View> : null}\n        </View>\n        {discoveryError ? <Text style={[n.discoveryError,{marginHorizontal:22,marginTop:7}]}>{discoveryError}</Text> : null}"
+    }
+  ],
+  "lib/freeDailyReport.ts": [
+    {
+      "before": " * GOALDIN_V41_EVENING_REPORT — private, self-reported daily context.",
+      "after": " * GOALDIN_V41_EVENING_REPORT — private, self-reported daily context.\n * GOALDIN_V42_ALL_CHECKINS_COACH — time-aware Coach suggestions after explicit user tap."
+    },
+    {
+      "before": "moment: 'today' | 'evening' = 'today'",
+      "after": "moment: 'today' | 'midday' | 'evening' = 'today'"
+    },
+    {
+      "before": "  if (!reportText) return personal;\n  const request = moment === 'evening'",
+      "after": "  const request = moment === 'evening'"
+    },
+    {
+      "before": "? 'Please suggest one practical thing to support my recovery tonight and one realistic way to approach my goals or Current Moves tomorrow. Ask before changing plans, and do not treat wearable scores as a medical diagnosis.'\n    : 'Please suggest one practical way I could support better recovery and one realistic way to make the most of the energy I have for my existing goals or Current Moves today. Give me options; do not change my schedule, workouts, or goals automatically. Do not treat a wearable score as a medical diagnosis.';",
+      "after": "? 'Please suggest one practical thing to support my recovery tonight and one realistic way to approach my goals or Current Moves tomorrow. Ask before changing plans, and do not treat wearable scores as a medical diagnosis.'\n    : moment === 'midday'\n    ? 'It is midday. Recognize only actual recorded progress, without assuming no log means no effort. Suggest one practical way to recover or restore energy during the remainder of today and one meaningful, optional step toward an existing goal or Current Move. Use only real goal details and saved times supplied; never invent wearable data or change plans automatically.'\n    : 'Please suggest one practical way I could support better recovery and one realistic way to make the most of the energy I have for my existing goals or Current Moves today. Give me options; do not change my schedule, workouts, or goals automatically. Do not treat a wearable score as a medical diagnosis.';"
+    },
+    {
+      "before": "  return [personal, `Today's optional daily report: ${reportText}.`, request]",
+      "after": "  return [personal, ...(reportText ? [`Today's optional daily report: ${reportText}.`] : []), request]"
+    }
+  ]
+}

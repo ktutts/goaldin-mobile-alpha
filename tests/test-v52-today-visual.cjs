@@ -1,0 +1,22 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path'),ts=require('typescript');
+process.chdir(path.resolve(__dirname,'..'));
+const files=['app/today.tsx','app/discover.tsx','lib/todayInsight.ts'];
+const [today,discover,helper]=files.map(f=>fs.readFileSync(f,'utf8'));
+const compiled=files.map(f=>{const r=ts.transpileModule(fs.readFileSync(f,'utf8'),{fileName:f,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});assert.deepEqual(r.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).map(d=>ts.flattenDiagnosticMessageText(d.messageText,' ')),[],f);return r.outputText;});
+const mod={exports:{}};new Function('module','exports',compiled[2])(mod,mod.exports);
+const {chooseTodayInsight}=mod.exports;
+const owner='user1',day='2026-11-27',notes={morning:'morning note',midday:'midday note',evening:'evening note'};
+const entries=Object.fromEntries(Object.entries(notes).map(([kind,note])=>[kind,{owner,day,kind,note,reply:kind+' reply'}]));
+assert.equal(chooseTodayInsight(entries,owner,day,'morning',notes).kind,'morning');assert.equal(chooseTodayInsight(entries,owner,day,'midday',notes).kind,'midday');assert.equal(chooseTodayInsight(entries,owner,day,'evening',notes).kind,'evening');
+assert.equal(chooseTodayInsight(entries,'user2',day,'evening',notes),null);assert.equal(chooseTodayInsight(entries,null,day,'evening',notes),null);assert.equal(chooseTodayInsight(entries,owner,'2026-11-28','evening',notes),null);
+assert.equal(chooseTodayInsight(entries,owner,day,'midday',{...notes,midday:'edited'}).kind,'morning');assert.equal(chooseTodayInsight(entries,owner,day,'morning',{...notes,morning:'edited'}),null);
+assert.equal(chooseTodayInsight({evening:entries.evening},owner,day,'morning',notes),null);assert.equal(chooseTodayInsight({morning:{...entries.morning,reply:' '}},owner,day,'morning',notes),null);
+assert(!helper.includes('supabase')&&!helper.includes('AsyncStorage'));
+for(const required of ['goaldin-goal-it-pill.png','goaldin-my-goals-pill.png','openReadyMove(item.goal,item.nextMove)','router.push(\'/health-data\'','chooseTodayInsight(insightEntries','insightOwnerRef.current !== insightOwnerAtStart','note: requestNote','<QuickErrands/>','<EarnedMomentumCard/>','onPress={openMealPlan}','mealPreview?.title','mealPreview?.needsReview','router.push(\'/circle\')','nearby:\'1\'','onPress={openMysteryDiscovery}','<WhatCanHelp contextKind="todo"','{showTodayPlanDetails && (<>'])assert(today.includes(required),required);
+const order=['<View style={n.homeGoalsHeader}>','<View style={[n.homeCheckinCard','<View style={n.v52InsightRow}>','<View style={n.v52MoveSection}>','<View style={n.v52Opportunity}>','<View style={n.nextMealStrip}>','style={[n.v52Circle','<QuickErrands/>'];let prev=-1;for(const k of order){const i=today.indexOf(k);assert(i>prev,k);prev=i;}
+assert(today.indexOf('{showTodayPlanDetails && (<>')<today.indexOf('<View style={n.v52Opportunity}>'));
+assert(today.includes('Illustrative scenery · actual places are found when you search.'));
+assert(discover.includes("useState(one(params.nearby) === '1')")&&discover.includes('parks walking trails')&&discover.includes('onPress={() => void findRealOptions(\'places\')}')&&discover.includes('<DiscoveryTogether idea=')&&discover.includes('<ShareExperienceButton'));
+assert(discover.includes('directionArt(item.key)')&&discover.includes('public search')&&!discover.includes('expo-location'));
+for(const source of [today,discover])for(const [,asset] of source.matchAll(/require\('\.\.\/(assets\/images\/[^']+)'\)/g))assert(fs.existsSync(asset),asset);
+console.log('V52 PASS: three files compile to JS, scoped response selection across account/day/edited notes, retained goal/check-in/wearable/meal/Circle routes, explicit local search, image assets and updated visual hierarchy. Native UI and live services remain untested.');

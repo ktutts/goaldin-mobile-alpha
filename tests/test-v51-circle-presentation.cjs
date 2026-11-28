@@ -1,0 +1,36 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const ts=require('typescript');
+process.chdir(path.resolve(__dirname,'..'));
+const read=p=>fs.readFileSync(p,'utf8');
+const app=read('app/circle.tsx'),feed=read('components/CirclePeopleFeed.tsx');
+for(const [name,source] of [['app/circle.tsx',app],['components/CirclePeopleFeed.tsx',feed]]){
+ const parsed=ts.createSourceFile(name,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+ assert.equal(parsed.parseDiagnostics.length,0,name);
+ const compiled=ts.transpileModule(source,{fileName:name,reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}});
+ assert.equal(compiled.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,name);
+}
+assert(app.includes('orbitExpanded?[styles.circleCompactOrbit')&&app.includes('styles.v51PortraitRow'));
+assert(app.includes('onPress={toggleOrbit}')&&app.includes('onLongPress={person?'));
+assert(app.includes('(conversationsOpen||gatheringsOpen)')&&!app.includes('(orbitExpanded||conversationsOpen||gatheringsOpen)'));
+assert(app.indexOf('style={styles.v51Composer}')<app.indexOf('style={styles.v51Goals}'));
+assert(app.indexOf('style={styles.v51Goals}')<app.indexOf('<CirclePeopleFeed'));
+assert(app.includes('joinedGoals.map(g=>')&&app.includes('helpingOthers.map(t=>'));
+const sharedExpr=app.match(/const joinedGoals=(.*);/)[1];
+const select=new Function('myGoals','team',`return ${sharedExpr}`);
+const goals=['private','joined','pending','removed','incoming'].map(id=>({id}));
+const team=[{goal_id:'joined',status:'accepted',incoming:false},{goal_id:'pending',status:'pending',incoming:false},{goal_id:'removed',status:'declined',incoming:false},{goal_id:'incoming',status:'accepted',incoming:true}];
+assert.deepEqual(select(goals,team).map(g=>g.id),['joined','pending']);
+assert.deepEqual(select(goals,[]),[]);
+assert(app.includes('Your Paths — private until you choose to share'));
+assert(app.includes('progressSignal={progressSignal}')&&feed.includes('compact&&<Modal visible={momentumOpen}'));
+assert(feed.includes('!compact&&momentumReady&&<View style={styles.momentumRow}>'));
+assert(feed.includes('!compact&&<View style={styles.togetherRow}>'));
+assert(feed.includes("useState<FeedFilter>('all')")&&feed.includes('allowedIds.has(p.author_id)'));
+assert(app.includes('visibleCircleThreads.filter(r=>r.recipient_id===selfId'));
+assert(app.includes('visiblePersonPosts.filter(p=>p.author_id===quickPerson.id)'));
+assert(feed.includes('p_audience:audience')&&feed.includes('photoAudienceConfirmed'));
+assert(app.includes("goaldin:circle:appearance:${selfId}")&&app.includes("['signature','simple']"));
+assert(app.includes('setInviteMenuOpen(true)')&&app.includes('setPendingPathOpen(true)')&&app.includes('setPathInvitesOpen(true)'));
+assert(feed.includes('OLDER UPDATES')&&feed.includes("'CROWNED ✓':'CROWN'"));
+for(const [,asset] of app.matchAll(/require\('\.\.\/(assets\/images\/[^']+)'\)/g))assert(fs.existsSync(asset),`Missing artwork ${asset}`);
+console.log('V51 PASS: TSX syntax, compact/expanded layout and entry points, shared-only card selection cases, progress visibility, audience checks, accepted-connection filtering, and local artwork presence. Native rendering, device gestures and live permissions remain untested.');

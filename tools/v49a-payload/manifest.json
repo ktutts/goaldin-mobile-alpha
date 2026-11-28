@@ -1,0 +1,212 @@
+[
+  {
+    "path": "app/circle.tsx",
+    "blob": "000.txt",
+    "before": "8ab59f9911fe5aba656f9168896ceca4b9d900572e91fcae1473476a7f6d0430",
+    "after": "a9357b224fbd95b1e9c59ecd03d35de20ab3fb9444f8eb61fc4166cff2fd8681"
+  },
+  {
+    "path": "lib/heartRateZones.ts",
+    "blob": "001.txt",
+    "before": "1fcc79e204fd750f05d065b8c8dcd039c675061124a94eeb36b08b8ac94dbb39",
+    "after": "8294cd59ba15f6cecf07851b86dc474599c3f9f6132993bd5cd4a38f17a4a345"
+  },
+  {
+    "path": "lib/smartTools/bluetooth.ts",
+    "blob": "002.txt",
+    "before": "696f2af3f6aec63f5741e161892012382d8e5b169d696cc3d6241c382b93933f",
+    "after": "9edd54e2ea14afb4800e205d8fbac7067e25c7230b2db2b184f3370683f15f89"
+  },
+  {
+    "path": "lib/smartTools/heartRateBLE.ts",
+    "blob": "003.txt",
+    "before": "0c7eddd8f6223955591a058f1ab043333bd1f1063157703907239015772720e0",
+    "after": "cf7dca94f5b96c7d411034d2b03bd0fa6332e95de77e4a77693b314fc68ce586"
+  },
+  {
+    "path": "lib/smartTools/heartRateZones.ts",
+    "blob": "004.txt",
+    "before": "1fcc79e204fd750f05d065b8c8dcd039c675061124a94eeb36b08b8ac94dbb39",
+    "after": "1b9d08615faa1a3fe7f95188f7f7795581627039c1af0f78efe78bf1ac52e73b"
+  },
+  {
+    "path": "lib/smartTools/lockedCues.ts",
+    "blob": "005.txt",
+    "before": "2a2f9fd38d79c364dd82a9b6a5fb8a31da663ff74e3932208ea1a3da6b3e888c",
+    "after": "087546ab2e9461fb312c18ccb4e9c2183b74958ee387bac848941e1d0e1b351a"
+  },
+  {
+    "path": "lib/smartTools/nativeCues.ts",
+    "blob": "006.txt",
+    "before": "7bab502f53ca07611c38f124337b7c24d9a0937dfd788fbf925eb84c9b343bd9",
+    "after": "abacc80f2bcbfec3c2d393a4e9ddd0057267d4bcdb0b375832a21b1781dd8554"
+  },
+  {
+    "path": "lib/smartTools/scanHeartRateMonitors.ts",
+    "blob": "007.txt",
+    "before": "3a91d8b3545058ed76518fad50cae2acc4d287e081908cba6cfaba828b466928",
+    "after": "f4bafb5c91d0dcd0a9877cb04ab73e1a7a510f73efdcf679854df4523f39b88c"
+  },
+  {
+    "path": "lib/smartTools/standaloneClock.ts",
+    "blob": "008.txt",
+    "before": "72b84b952001483bca5cf637d7c29d0524b3bd86539177bd4507fff7a17503ef",
+    "after": "8d0a3f46c975008ff13e8e491c296991cca708c427bccfad7070a2ae780ac372"
+  },
+  {
+    "path": "lib/smartTools/types.ts",
+    "blob": "009.txt",
+    "before": "643f1800ef6f9c731dc2f0fc33c8efb0ff88223fff697a8eb739563b278cecad",
+    "after": "7c42ac1064c28614070a09984d84e86bc0567ae13d926f1661a598491b8d105b"
+  },
+  {
+    "path": "lib/smartTools/workoutTemplates.ts",
+    "blob": "010.txt",
+    "before": "d3eebfdbb97ec8ebcc75a5000b89c35ed018353c35ee58994cfb7a87433c2730",
+    "after": "4fd0931a484ed9ba0d3223e355649e2ee7b73c1aa483aff976e9cc961bebbf11"
+  },
+  {
+    "path": "packages/README.md",
+    "blob": "011.txt",
+    "before": null,
+    "after": "3ed3d21cd571c5a010548f3948623c39e1b65de76849ac74b71c256f91b40429"
+  },
+  {
+    "path": "packages/circle-engine/connections.ts",
+    "blob": "012.txt",
+    "before": null,
+    "after": "6c4ad6ffd2dd12ce9ec52931feb18ebb3dbc3520e5e3343475c5e11769909ac1"
+  },
+  {
+    "path": "packages/circle-engine/index.ts",
+    "blob": "013.txt",
+    "before": null,
+    "after": "f3c4e3059deefb9e5d21f03a9beff006338aa9613e2632c6085a7466c1aa6599"
+  },
+  {
+    "path": "packages/circle-engine/messages.ts",
+    "blob": "014.txt",
+    "before": null,
+    "after": "594b7bd95aefe7104d62f3c5e1a0ec4cc303266a2e95ed576c23693a96e8e943"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/deviceTypes.ts",
+    "blob": "015.txt",
+    "before": null,
+    "after": "6213ce6dca48c8f8272bd880fcda1b05c7b460ba71883e9da8c932ae8c09b1f3"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/heartRateMeasurement.ts",
+    "blob": "016.txt",
+    "before": null,
+    "after": "b1f6c6eb8ba5ad477dfd9d0dbc144f1bb98fff308b11fcc70c363b736d61e629"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/heartRateZones.ts",
+    "blob": "017.txt",
+    "before": null,
+    "after": "1fcc79e204fd750f05d065b8c8dcd039c675061124a94eeb36b08b8ac94dbb39"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/index.ts",
+    "blob": "018.txt",
+    "before": null,
+    "after": "4a4b3c6779f3e0c84610cbe235580fafe3deef400bc9ad58d6372e0a2d7c30ae"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/lockedCues.ts",
+    "blob": "019.txt",
+    "before": null,
+    "after": "2a2f9fd38d79c364dd82a9b6a5fb8a31da663ff74e3932208ea1a3da6b3e888c"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/standaloneClock.ts",
+    "blob": "020.txt",
+    "before": null,
+    "after": "72b84b952001483bca5cf637d7c29d0524b3bd86539177bd4507fff7a17503ef"
+  },
+  {
+    "path": "packages/zoned-in-engine/core/workoutTemplates.ts",
+    "blob": "021.txt",
+    "before": null,
+    "after": "d3eebfdbb97ec8ebcc75a5000b89c35ed018353c35ee58994cfb7a87433c2730"
+  },
+  {
+    "path": "packages/zoned-in-engine/native/bluetooth.ts",
+    "blob": "022.txt",
+    "before": null,
+    "after": "5e2f9e4d3ccdb60b0c1a23e7956deabde214db54daa402aafd531b9a74b67eba"
+  },
+  {
+    "path": "packages/zoned-in-engine/native/heartRateBLE.ts",
+    "blob": "023.txt",
+    "before": null,
+    "after": "8b3cf9255955bd9847bcf68fc871ed42562f5341209bbf3a6ad7122f92cbc45c"
+  },
+  {
+    "path": "packages/zoned-in-engine/native/index.ts",
+    "blob": "024.txt",
+    "before": null,
+    "after": "c5bb5414c2cf83aeb60c121fe60bd8dc509f7dba5ddbbd5e11a57b4b8ca84aed"
+  },
+  {
+    "path": "packages/zoned-in-engine/native/nativeCues.ts",
+    "blob": "025.txt",
+    "before": null,
+    "after": "53b5cf0eba2388b85f783c55d57c6ce027d55de6412ac335ef232ce62836595a"
+  },
+  {
+    "path": "packages/zoned-in-engine/native/scanHeartRateMonitors.ts",
+    "blob": "026.txt",
+    "before": null,
+    "after": "15e848ff5dc08d2425bb1abcebdf7ef9c5e9e97cb7b03d299fa20d4244d6b566"
+  },
+  {
+    "path": "tests/test-heart-rate.cjs",
+    "blob": "027.txt",
+    "before": "13f11c2bbc8f220452ede2c69202380f54dba68af36732f6fa9aaa5e227d7b39",
+    "after": "d8ba47d38dc162e248868b94bfa72c9fbec8c0cf9719bd7be6754bed21ec171b"
+  },
+  {
+    "path": "tests/test-v47ab.cjs",
+    "blob": "028.txt",
+    "before": "811bb2e10aa6a7afb273aed8d0037ef612860dc3658a86282aa566dc57721a43",
+    "after": "5c224c0ae3d10d682b4cfba647ecccaf8f6efeb3148c3085b84b22ee9b100b64"
+  },
+  {
+    "path": "tests/test-v47c.cjs",
+    "blob": "029.txt",
+    "before": "815e1f4b5f23333fd03b44777c539303cb8e29df98de40e7b4b71553c23c7047",
+    "after": "76e93ae5d47d359e4b8cd877c46c9fdfa579783a72383c84d4c30d4c7d6d7c1b"
+  },
+  {
+    "path": "tests/test-v47d.cjs",
+    "blob": "030.txt",
+    "before": "a9a9aad465e635682b4d4ab684d23960547642b790a9db879764ad440a7247b5",
+    "after": "4c107ba3aed1342ea5e995da7bcd0b5456b0fe13d5782f785cc83846d97e8c59"
+  },
+  {
+    "path": "tests/test-v48.cjs",
+    "blob": "031.txt",
+    "before": "869fa281141e79e1b3536881dbd54c91e2d20a33155c79f65608cd1724ab8794",
+    "after": "6f02742ecab9455662f7d3723e17b8609be61a3d88df16b93bb7f5631fb87188"
+  },
+  {
+    "path": "tests/test-v48a.cjs",
+    "blob": "032.txt",
+    "before": "979f922ab40a0b071cf03081ad8d36fa1641c92c0f6e701624dd16eaccb0ae2d",
+    "after": "f0cbddf5061bbc5ecfe92a3bdc729d8327747d708bcefae517175dbb27590a2b"
+  },
+  {
+    "path": "tests/test-v48b.cjs",
+    "blob": "033.txt",
+    "before": "4b0550d3b44189293e242b7edc236cf62c05e727b3cd2d3194ba9b5790c494d7",
+    "after": "9bb990dd46d8248c3337d0f0aa65c366ed71bb6d5ef1f3e4cd246c3566f552ca"
+  },
+  {
+    "path": "tests/test-v49a.cjs",
+    "blob": "034.txt",
+    "before": null,
+    "after": "8680a8c5154aab7ad77369f9071f8b1e2e97c54809af5245730af0b742ea9890"
+  }
+]

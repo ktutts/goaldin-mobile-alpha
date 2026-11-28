@@ -1,0 +1,44 @@
+[
+  {
+    "path": "supabase/functions/shared/checkin-focus.ts",
+    "before": null,
+    "after": "bd396d7e5da0c9359a7e4d8418bbab5c7ea59c70942eb7548f1aaf9de7bd9322",
+    "payload": "00.payload"
+  },
+  {
+    "path": "supabase/functions/goal-coach/index.ts",
+    "before": "51b94447b6596bd3a25e5c57793127af1ee8929f9428136d50aaba4da33a9f21",
+    "after": "9ce27291272cd0499b5fa3877d8bad8955057e297daeb2bb6063bce185ce1165",
+    "payload": "01.payload"
+  },
+  {
+    "path": "components/KeyboardModalBody.tsx",
+    "before": "7be06f79f38ba70bd4706448a7714219cc727af8979b21bf4d0754a87f09765a",
+    "after": "02b5fb1f3e03fb082aa30b7e3624c9ce54d99e5b014bae2ef7d5ee6e7b86943a",
+    "payload": "02.payload"
+  },
+  {
+    "path": "app/today.tsx",
+    "before": "5e532a2778f26eef7cc951dd4b803127f737ebe5de82cc5e79793ad442b662ac",
+    "after": "b99d3aaec4a7573d6d82e801e14390174d453023abddda91f21a666566398667",
+    "payload": "03.payload"
+  },
+  {
+    "path": "app/goal/[id].tsx",
+    "before": "9c6b26cd38054d65fb825700b56ea49f797808835bee174831c1f23b10f0283f",
+    "after": "ae64f43eb660e825234b0f8dce23c40daa508353ecb441ac3c7cfea09457afef",
+    "payload": "04.payload"
+  },
+  {
+    "path": "app/goal/milestone/[milestoneId].tsx",
+    "before": "94f2b3f204cdbbad3d583e769ffab970d8c036e673cca25cc4b01865c075cd80",
+    "after": "c7a46c58a69e1d909a29634b3c30b2ff1deb0410b730c923f1f1a9333e47f4e6",
+    "payload": "05.payload"
+  },
+  {
+    "path": "lib/freeDailyReport.ts",
+    "before": "9a4083288ec623c7f324d75af16bf724115b406006471849ce0d666d26a36367",
+    "after": "87431b831354bd3bd78b9b5db1e9c322d27e4bbd7fe54488647e63679a27449e",
+    "payload": "06.payload"
+  }
+]

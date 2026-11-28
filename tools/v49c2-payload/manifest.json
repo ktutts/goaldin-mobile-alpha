@@ -1,0 +1,38 @@
+[
+  {
+    "path": "supabase/functions/shared/workout-catalog.generated.ts",
+    "blob": "00.txt",
+    "before": null,
+    "after": "b5f394074348e77057261cdc3fdd70ec243da5ae5affd92c198d4520b65da569"
+  },
+  {
+    "path": "supabase/functions/shared/workout-guidance.ts",
+    "blob": "01.txt",
+    "before": null,
+    "after": "54f0429ce4db8b34ba85eb434c9701b5ba8893812aade01692fc23b107bf2a34"
+  },
+  {
+    "path": "supabase/functions/goal-coach/index.ts",
+    "blob": "02.txt",
+    "before": "7c8aa111fe9217a5cd9bbe13a8e7fc239acd7bafcbc03ecbf71533e79707ab9b",
+    "after": "dae7554de6c07e8fc450f7bc3796125c648248245bfcc5fd79bf8af7dc38d8f4"
+  },
+  {
+    "path": "supabase/functions/plan-goal/index.ts",
+    "blob": "03.txt",
+    "before": "027536631692a7ff6a1d760fa059e3e2208d1bddd11dba36922107727e6b93b7",
+    "after": "0eb567beabede73e6350dc8948fb57776a01b0e0173796bbf84c38a60085c1cd"
+  },
+  {
+    "path": "tools/sync-v49c2-workout-catalog.cjs",
+    "blob": "04.txt",
+    "before": null,
+    "after": "47b5698a84eebabf96455ec70d11dff531014520a7266b2c4860167f429788fe"
+  },
+  {
+    "path": "tests/test-v49c2.cjs",
+    "blob": "05.txt",
+    "before": null,
+    "after": "68ae05ffa7c110389595507e9ec44cd49976e9fd2bfd6d1e947358e50e22fe3a"
+  }
+]

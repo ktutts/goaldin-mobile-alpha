@@ -1,0 +1,9 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),ts=require('typescript');
+const root=process.cwd(),payload=path.join(__dirname,'v47d-payload');
+const sha=b=>crypto.createHash('sha256').update(b.toString('utf8').replace(/\r\n/g,'\n')).digest('hex');
+const fail=m=>{throw Error('V47D STOP: '+m+'; preflight did not modify app source.');};
+const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));if(!pkg.dependencies?.['expo-notifications'])fail('Missing expo-notifications');
+const changes=[];for(const e of JSON.parse(fs.readFileSync(path.join(payload,'manifest.json'),'utf8'))){const file=path.join(root,e.file),replacement=fs.readFileSync(path.join(payload,e.payload)),original=fs.existsSync(file)?fs.readFileSync(file):null;if(sha(replacement)!==e.replacement)fail('Damaged payload');if(original&&sha(original)===e.replacement)continue;if((original?sha(original):null)!==e.original)fail('Unexpected source: '+e.file+'; send current source');const parsed=ts.createSourceFile(file,replacement.toString(),ts.ScriptTarget.Latest,true);if(parsed.parseDiagnostics.length)fail('Invalid syntax: '+e.file);changes.push({e,file,original,replacement});}
+const backup=path.join(root,'backups','v47d-'+Date.now());for(const x of changes){if(!x.original)continue;const dest=path.join(backup,x.e.file+'.txt');fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,x.original);}
+const done=[];try{for(const x of changes){fs.mkdirSync(path.dirname(x.file),{recursive:true});done.push(x);fs.writeFileSync(x.file,x.replacement);console.log('Installed '+x.e.file);}}catch(e){for(const x of done.reverse()){if(x.original)fs.writeFileSync(x.file,x.original);else fs.rmSync(x.file,{force:true});}throw e;}
+console.log('V47D installed. Run tests and full TypeScript check.');

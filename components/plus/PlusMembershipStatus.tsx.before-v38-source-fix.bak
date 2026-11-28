@@ -1,0 +1,43 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { supabase } from '@/lib/supabase';
+import { getVerifiedPlusStatus, PLUS_NOT_READY, type PlusStatus } from '@/lib/plus/access';
+const G='#E8BA58',C='#F1E2C9',M='#B8A98E';
+
+export function PlusMembershipStatus() {
+  const [status,setStatus] = useState<PlusStatus>(PLUS_NOT_READY);
+  const [loading,setLoading] = useState(true);
+  const [accountId,setAccountId] = useState<string | null>(null);
+  const [refreshKey,setRefreshKey] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLoading(true);setStatus(PLUS_NOT_READY);setAccountId(null);
+    void (async () => {
+      const {data:{user}} = await supabase.auth.getUser();
+      if (!live) return;
+      setAccountId(user?.id ?? null);
+      const verified=await getVerifiedPlusStatus();
+      if (live) setStatus(verified);
+    })().catch(() => { if(live) setStatus({...PLUS_NOT_READY,error:'Could not check access.'}); })
+      .finally(() => { if(live) setLoading(false); });
+    return () => {live=false;};
+  }, [refreshKey]);
+  useEffect(() => {
+    const { data:{subscription} }=supabase.auth.onAuthStateChange(() => setRefreshKey(v=>v+1));
+    return () => subscription.unsubscribe();
+  }, []);
+  const label = status.active ? (status.source==='complimentary'?'♛ COMPLIMENTARY PLUS':'♛ GOAL’D IN PLUS') : 'GOAL’D IN FREE';
+  return <View style={{borderWidth:1,borderColor:status.active?G:'#59482C',borderRadius:14,padding:14,gap:9,backgroundColor:'#18140E'}}>
+    <Text style={{color:G,fontWeight:'900',fontSize:15}}>{label}</Text>
+    {loading ? <ActivityIndicator color={G}/> : <Text style={{color:C,fontSize:12,lineHeight:18}}>
+      {status.active ? (status.source==='complimentary' ? (status.expiresAt ? `Your complimentary PLUS access is verified until ${new Date(status.expiresAt).toLocaleDateString()}. No payment is required.` : 'Your complimentary PLUS access is verified. No payment is required.') : (status.expiresAt ? `Your PLUS access is verified until ${new Date(status.expiresAt).toLocaleDateString()}.` : 'Your PLUS access is verified.')) : (status.error||'No active PLUS entitlement on this account yet. FREE is always available.')}
+    </Text>}
+    {status.active&&<Text style={{color:C,fontSize:11,lineHeight:17}}>AVAILABLE WITH PLUS · In WHAT CAN HELP?, select 2–3 public resource links for a side-by-side Coach comparison. Other premium benefits are still being developed.</Text>}
+    {accountId && <><Text style={{color:M,fontSize:11,lineHeight:16}}>Your account ID (for a private gift grant in RevenueCat):</Text>
+      <Text selectable style={{color:C,fontSize:11}}>{accountId}</Text></>}
+    <Pressable accessibilityRole="button" disabled={loading} onPress={()=>setRefreshKey(v=>v+1)} style={{alignSelf:'flex-start',paddingVertical:8,paddingHorizontal:12,borderWidth:1,borderColor:G,borderRadius:9}}>
+      <Text style={{color:G,fontWeight:'800',fontSize:12}}>REFRESH MY MEMBERSHIP</Text>
+    </Pressable>
+    <Text style={{color:M,fontSize:10,lineHeight:15}}>Family and friend gifts are granted by GOAL’D IN in RevenueCat. Each person keeps their own private account. This status does not start a subscription.</Text>
+  </View>;
+}

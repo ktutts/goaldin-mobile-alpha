@@ -1,8 +1,11 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, ImageBackground, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import CircleAvatar from '@/components/CircleAvatar';
+import BrandCrown from '@/components/BrandCrown'; // GOALDIN_V44_LOCAL_CLOCK_BRAND
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { useCircleUnreadCount } from '@/lib/circleNotifications';
 import Svg, { Defs, RadialGradient, Stop, Rect, Circle } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -63,6 +66,7 @@ function streakOf(wins: Row[]) {
 
 export default function You() {
   const [loading, setLoading] = useState(true);
+  const unreadCircle = useCircleUnreadCount();
   const [tab, setTab] = useState<Tab>('overview');
   const [email, setEmail] = useState('');
   const [profile, setProfile] = useState<Profile>({ name: '', tagline: '', about: '', interests: [] });
@@ -253,10 +257,39 @@ export default function You() {
       Alert.alert('Could not reset', error?.message || 'Try again.');
     }
   }
+  const [deleteModal, setDeleteModal] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   async function logout() {
     await supabase.auth.signOut();
     router.replace('/');
+  }
+
+  async function confirmDeleteAccount() {
+    if (deletingAccount || deleteConfirmation !== 'DELETE') return;
+    setDeletingAccount(true);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        'delete-account',
+        { body: { confirmation: 'DELETE' } }
+      );
+      if (error || data?.deleted !== true) {
+        throw error ?? new Error('Deletion was not confirmed');
+      }
+      setDeleteModal(false);
+      setMenu(false);
+      await supabase.auth.signOut();
+      router.replace('/');
+    } catch (error) {
+      console.error('Account deletion error:', error);
+      Alert.alert(
+        'Deletion not confirmed',
+        'We could not confirm account deletion. Please contact support before trying again.'
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
   }
 
   if (loading) return <View style={s.center}><ActivityIndicator color={G} /></View>;
@@ -351,7 +384,17 @@ export default function You() {
         {/* header */}
         <View style={s.topRow}>
           <Text style={s.brand}>YOU</Text>
+          {/* GOALDIN_V27_PROFILE_LINK: voluntary membership preview, never a checkout */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Explore GOAL'D IN Free and Plus"
+            onPress={() => router.push('/plus-preview' as any)}
+            style={{borderWidth:1,borderColor:'#A5813B',borderRadius:18,paddingHorizontal:9,paddingVertical:6,minHeight:42,justifyContent:'center'}}><View style={{flexDirection:'row',alignItems:'center',gap:4}}><BrandCrown size={14}/><Text style={{color:G,fontWeight:'900',fontSize:10}}>PLANS</Text></View></Pressable>
           <View style={s.topIcons}>
+            <Pressable hitSlop={10} accessibilityLabel="Circle notifications" onPress={() => router.push('/notifications' as any)} style={{ marginRight: 18 }}>
+              <Ionicons name="notifications-outline" size={26} color={G} />
+              {unreadCircle > 0 && <View style={{ position: 'absolute', right: -8, top: -7, backgroundColor: G, minWidth: 17, height: 17, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }}>
+                <Text style={{ color: '#080808', fontSize: 10, fontWeight: '900' }}>{unreadCircle > 9 ? '9+' : unreadCircle}</Text>
+              </View>}
+            </Pressable>
             <Pressable hitSlop={10} onPress={() => setMenu(true)}><Ionicons name="settings-outline" size={26} color={G} /></Pressable>
             <Pressable hitSlop={10} onPress={() => router.push('/circle')} style={{ marginLeft: 22 }}><Ionicons name="person-add-outline" size={26} color={G} /></Pressable>
           </View>
@@ -408,6 +451,7 @@ export default function You() {
           </Pressable>
         </View>
 
+        <Pressable accessibilityRole="button" onPress={()=>router.push('/connected-devices' as any)} style={{marginHorizontal:18,marginVertical:8,padding:12,borderWidth:1,borderColor:'#806737',borderRadius:12,flexDirection:'row',alignItems:'center',gap:9}}><Ionicons name="watch-outline" color={G} size={20}/><Text style={{color:G,fontWeight:'800',fontSize:12,flex:1}}>MY CONNECTED DEVICES</Text><Ionicons name="chevron-forward" color={G} size={17}/></Pressable>
         {/* Brand-first identity: premium default, optional private portrait/cover. */}
         <View style={s.heroPanel}>
           <View pointerEvents="none" style={s.heroArt}>
@@ -472,7 +516,7 @@ export default function You() {
               const person = innerCircle[i];
               return (
                 <View key={i} style={[s.circleSlot, person && s.circleFilled]}>
-                  <Text style={s.circleInitial}>{person ? (person.display_name || '?').charAt(0).toUpperCase() : '+'}</Text>
+                  {person ? <CircleAvatar memberId={person.member_id} name={person.display_name || 'Friend'} size={41}/> : <Text style={s.circleInitial}>+</Text>}
                 </View>
               );
             })}
@@ -483,6 +527,11 @@ export default function You() {
           <Text style={s.previewLink}>YOUR CIRCLE  →</Text>
         </Pressable>
 
+        <Pressable accessibilityRole="button" onPress={()=>router.push('/circle')} style={{flexDirection:'row',alignItems:'center',gap:10,padding:12,borderWidth:1,borderColor:'#63502B',borderRadius:12}}>
+          {userId&&<CircleAvatar memberId={userId} name={profile.name||'You'} size={42}/>}
+          <View style={{flex:1}}><Text style={s.previewLink}>MY CIRCLE PHOTO</Text><Text style={s.previewBody}>Shared with accepted connections. Tap your photo in Circle to edit. Your YOU portrait remains private.</Text></View>
+          <Ionicons name="chevron-forward" color={G} size={18}/>
+        </Pressable>
         {/* stats */}
         <View style={s.statsRow}>
           <Stat n={wins.length} l="WINS" />
@@ -531,7 +580,7 @@ export default function You() {
               <Ionicons name="chevron-forward" size={20} color={M} />
             </Pressable>
 
-            <Head title="MY PATH" action="See All" onAction={() => router.push('/goals' as any)} />
+            <Head title="MY PATH" action="See All" onAction={() => router.push('/my-path' as any)} />
             <View style={s.tiles}>
               <Tile icon="locate-outline" l="Active Goals" v={String(activeCount)} />
               <Tile icon="stats-chart-outline" l="Total Goals" v={String(goals.length)} />
@@ -696,12 +745,104 @@ export default function You() {
           <View style={s.sheet}>
             <View style={s.handle} />
             <Text style={s.cap}>ACCOUNT</Text>
+            <Pressable style={s.secondary} onPress={() => { setMenu(false); router.push('/plus-preview' as any); }}><Text style={s.secondaryText}>GOAL'D IN FREE / PLUS</Text></Pressable>
+            <Pressable style={s.secondary} onPress={() => { setMenu(false); router.push('/legal/terms' as any); }}><Text style={s.secondaryText}>TERMS OF SERVICE</Text></Pressable>
+            <Pressable style={s.secondary} onPress={() => { setMenu(false); router.push('/legal/privacy' as any); }}><Text style={s.secondaryText}>PRIVACY POLICY</Text></Pressable>
             <Text style={[s.aboutText, { marginTop: 6 }]}>{email}</Text>
             <Pressable style={s.secondary} onPress={() => { setMenu(false); void logout(); }}><Text style={s.secondaryText}>SIGN OUT</Text></Pressable>
+            <Pressable
+  style={s.secondary}
+  onPress={() => {
+    setDeleteConfirmation('');
+    setMenu(false);
+    setDeleteModal(true);
+  }}
+>
+  <Text style={[s.secondaryText, { color: '#E57373' }]}>
+    DELETE ACCOUNT
+  </Text>
+</Pressable>
             <Pressable style={s.secondary} onPress={() => setMenu(false)}><Text style={s.secondaryText}>CLOSE</Text></Pressable>
           </View>
         </View>
       </Modal>
+      
+{/* ===== DELETE ACCOUNT CONFIRMATION ===== */}
+<Modal
+  visible={deleteModal}
+  transparent
+  animationType="fade"
+  onRequestClose={() => { if (!deletingAccount) setDeleteModal(false); }}
+>
+  <View style={s.overlay}>
+    <View style={s.sheet}>
+      <Text style={s.cap}>DELETE ACCOUNT</Text>
+
+      <Text style={[s.aboutText, { marginTop: 12 }]}>
+        This permanently deletes your GOAL'D IN account,
+        goals, progress, and associated personal data.
+        This action cannot be undone.
+      </Text>
+
+      <Text style={[s.aboutText, { marginTop: 18 }]}>
+        Type DELETE to confirm:
+      </Text>
+
+      <TextInput
+        value={deleteConfirmation}
+        onChangeText={setDeleteConfirmation}
+        editable={!deletingAccount}
+        placeholder="Type DELETE"
+        placeholderTextColor="#888"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        style={{
+          borderWidth: 1,
+          borderColor: '#B99735',
+          borderRadius: 8,
+          color: '#FFFFFF',
+          padding: 14,
+          marginTop: 10,
+          marginBottom: 16,
+        }}
+      />
+
+      <Pressable
+  style={[
+    s.secondary,
+    {
+      opacity:
+        deleteConfirmation === 'DELETE' && !deletingAccount
+          ? 1
+          : 0.4,
+    },
+  ]}
+  disabled={deleteConfirmation !== 'DELETE' || deletingAccount}
+  onPress={() => void confirmDeleteAccount()}
+>
+  {deletingAccount ? (
+    <ActivityIndicator color="#B99735" />
+  ) : (
+    <Text style={[s.secondaryText, { color: '#E57373' }]}>
+      PERMANENTLY DELETE ACCOUNT
+    </Text>
+  )}
+</Pressable>
+
+      <Pressable
+        style={[s.secondary, deletingAccount && { opacity: 0.4 }]}
+        disabled={deletingAccount}
+        onPress={() => {
+          setDeleteModal(false);
+          setDeleteConfirmation('');
+        }}
+      >
+        <Text style={s.secondaryText}>CANCEL</Text>
+      </Pressable>
+    </View>
+  </View>
+</Modal>
+
     </View>
   );
 }

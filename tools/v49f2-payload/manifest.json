@@ -1,0 +1,86 @@
+[
+  {
+    "path": "packages/zoned-in-engine/native/appleWatchReceiver.ts",
+    "before": null,
+    "after": "e136f997e4f8289c5ee840653808161675ee6b27dfd79c37f890b41cb20b6cda",
+    "payload": "00.payload"
+  },
+  {
+    "path": "app/workout-live.tsx",
+    "before": "91f49d1e1f3c1548df6a45e9e2e1890d70ab4ea0b92b5084919e7acf39624099",
+    "after": "4f070beceb5726242441b6f834d2ce25d6fa31b41c46261702ffacf5076fc90d",
+    "payload": "01.payload"
+  },
+  {
+    "path": "app/connected-devices.tsx",
+    "before": "4bf5fa748d3facd8a0f4ac079e61c23a96a5eb241f231a1590ccff4237aeb56d",
+    "after": "d3eacab8910bf07ff21d83080e93b2678c763621fedd81393f8a14fdafebd1c3",
+    "payload": "02.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/module/package.json",
+    "before": null,
+    "after": "b2fffa688b6e351ce87a782d328b83e99cc5c862f5511ea32397b3ace40a88bb",
+    "payload": "03.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/module/expo-module.config.json",
+    "before": null,
+    "after": "9e27a855d90ea31513912066c816c115d488e06a0cc11e441acae07162879f54",
+    "payload": "04.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/module/ios/ZonedInWatchReceiver.podspec",
+    "before": null,
+    "after": "7056d4f0e9f04f38a58a947a282490f26c2c01b8e3e56e60cc8879d5ef4d57b0",
+    "payload": "05.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/module/ios/WatchPacket.swift",
+    "before": null,
+    "after": "9ff56f9724e52942b33fa4ec43bb63313033185ff4c940d7efe93299d13b0341",
+    "payload": "06.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/module/ios/ZonedInWatchReceiverModule.swift",
+    "before": null,
+    "after": "99665a98ad5cff61b89e1f286c6c81953cb99933c47b98d1655151dc21daeee3",
+    "payload": "07.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/target/WatchPacket.swift",
+    "before": null,
+    "after": "9ff56f9724e52942b33fa4ec43bb63313033185ff4c940d7efe93299d13b0341",
+    "payload": "08.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/target/ZonedInWatchApp.swift",
+    "before": null,
+    "after": "410b07db7bf6d7e1fbc5931c69c4e08bb484a25e9312e76fe2e9e58f055aa127",
+    "payload": "09.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/target/expo-target.config.js",
+    "before": null,
+    "after": "03ebd4864a2cc44718a2b8c4d95e6ba9f9babbd9668274387a341f5d0c965f3b",
+    "payload": "10.payload"
+  },
+  {
+    "path": "native-watch-pilot/build-kit/target/Info.plist",
+    "before": null,
+    "after": "ba44bb85e8e97516a5fa77b2d15747a7a1662ed0939009fb02cabb1d92bda1ad",
+    "payload": "11.payload"
+  },
+  {
+    "path": "tools/enable-v49f2-watch-pilot.cjs",
+    "before": null,
+    "after": "13450359d3fbdcb2c69f56f8b93959d2862f31d9aab4826e8ac2ee79423c5c6e",
+    "payload": "12.payload"
+  },
+  {
+    "path": "tests/test-v49f2.cjs",
+    "before": null,
+    "after": "cf60058f83752c7cdec84dbe5dd8e28884b44d906e1178c76339dcb612dee71f",
+    "payload": "13.payload"
+  }
+]

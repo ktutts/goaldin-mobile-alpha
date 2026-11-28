@@ -1,0 +1,62 @@
+[
+  {
+    "path": "app/workout-live.tsx",
+    "payload": "00.txt",
+    "before": "4f070beceb5726242441b6f834d2ce25d6fa31b41c46261702ffacf5076fc90d",
+    "after": "98f8b68a9dd857b124c1e9c878e6e50a0f59f510cf32798638fd73d1899f09be"
+  },
+  {
+    "path": "app/quick-history.tsx",
+    "payload": "01.txt",
+    "before": "51337f0b17d31f1e05cba98ae3b26d1bd98956ea4ae3de37048c37d78bf9be93",
+    "after": "5a59767e139e385e716274807e791fdbcd7762285daddc3fa0f0a1c8517051d2"
+  },
+  {
+    "path": "app/plus-preview.tsx",
+    "payload": "02.txt",
+    "before": "58096cd244c42036371cf70a308b98d782cafc06ec3e82a09b989953b37877c1",
+    "after": "53642f98ae70a3079a594b4bd801983b72007fc8b4874243b8e11b45ee62688f"
+  },
+  {
+    "path": "components/plus/FreePlusComparison.tsx",
+    "payload": "03.txt",
+    "before": "432fcd4de5501f83982bb6af74f65504e3de64c800e6024cf6acc616212e65d3",
+    "after": "6adf5aed10d691e403221ca20e5162a4602bd339595259b04ba08d46a2d4faa3"
+  },
+  {
+    "path": "components/plus/PlusMembershipStatus.tsx",
+    "payload": "04.txt",
+    "before": "a93de918f8196f4e641816a240dd546947fdd79ea3870016ab809db1f11860a8",
+    "after": "8ff2f31b03d9962c8e4a0dc2b9d7b522b56f78d2ef5e14ce7715ed90aed136f1"
+  },
+  {
+    "path": "components/plus/PlusFeatureGate.tsx",
+    "payload": "05.txt",
+    "before": null,
+    "after": "113eaeaf58c7746808a2b9dc09a0b87a4f4aee701c592ce71210bb38c681b6af"
+  },
+  {
+    "path": "components/plus/TrainingInsights.tsx",
+    "payload": "06.txt",
+    "before": null,
+    "after": "3ca3fbd665e99c9799f4e280a4f295aa9b424173baa8a5a17861458333c305aa"
+  },
+  {
+    "path": "lib/plus/featureAccess.ts",
+    "payload": "07.txt",
+    "before": null,
+    "after": "cf4ac7389fe23298378e64e6375f44256bfa20a3d3f2bb8061706f22920719a8"
+  },
+  {
+    "path": "lib/plus/trainingInsights.ts",
+    "payload": "08.txt",
+    "before": null,
+    "after": "ded1bde0fe22f3c526343b934992ee74a32980c100f2d6382077451c360f0068"
+  },
+  {
+    "path": "tests/test-v49g.cjs",
+    "payload": "09.txt",
+    "before": null,
+    "after": "e93dd668369282804251256f769a98ace027825fae9c4a7d5191f45175d26280"
+  }
+]

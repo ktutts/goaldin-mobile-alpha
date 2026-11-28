@@ -1,3 +1,5 @@
+import type { ActivityMetric, ConnectedDevice } from "../../packages/zoned-in-engine/core/deviceTypes";
+export type { ActivityMetric, ConnectedDevice } from "../../packages/zoned-in-engine/core/deviceTypes";
 export type SmartToolType =
   | 'timer'
   | 'interval_timer'
@@ -7,14 +9,6 @@ export type SmartToolType =
   | 'guidance'
   | 'progress_record';
 
-export type ActivityMetric =
-  | 'duration_seconds'
-  | 'distance_meters'
-  | 'heart_rate_bpm'
-  | 'pace_seconds_per_500m'
-  | 'repetitions'
-  | 'calories'
-  | 'notes';
 export type TimerStage = {
   label: string;
   seconds: number;
@@ -39,14 +33,6 @@ export type ActivitySession = {
   startedAt?: string;
   endedAt?: string;
   metrics: Partial<Record<ActivityMetric, number | string>>;
-};
-
-export type ConnectedDevice = {
-  id: string;
-  name: string;
-  type: 'heart_rate' | 'rowing_machine' | 'fitness_sensor' | 'other';
-  connected: boolean;
-  supportedMetrics: ActivityMetric[];
 };
 
 export type SmartToolsContext = {

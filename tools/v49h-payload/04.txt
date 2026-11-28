@@ -1,0 +1,11 @@
+// A functions HTTP 429 may expose a Response via FunctionsHttpError.context.
+// Never display arbitrary server error text or private provider details.
+export async function coachAllowanceMessage(error:unknown):Promise<string|null>{
+  const context=(error as {context?: {status?:number;json?:()=>Promise<unknown>}}|null)?.context;
+  if(context?.status!==429||typeof context.json!=='function')return null;
+  try{
+    const data=await context.json() as {code?:string;appLimited?:boolean};
+    if(data?.code!=='COACH_ALLOWANCE_REACHED')return null;
+    return data.appLimited?'Coach has reached its shared beta allowance. Saved plans and tools still work.':'Today’s Coach allowance is used. Saved plans and tools still work. Allowances reset at midnight UTC.';
+  }catch{return null;}
+}

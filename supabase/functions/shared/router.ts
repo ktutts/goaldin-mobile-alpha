@@ -30,7 +30,8 @@ export function chooseModelRole(kind: RequestKind): ModelRole {
 export async function dispatchAIRequest(
   role: ModelRole,
   systemPrompt: string,
-  userPrompt: string
+  userPrompt: string,
+  timeoutMs?: number
 ) {
   const openRouterKey = Deno.env.get("OPENROUTER_API_KEY");
   const openAiKey = Deno.env.get("OPENAI_API_KEY");
@@ -49,6 +50,7 @@ export async function dispatchAIRequest(
 
   const response = await fetch(apiUrl, {
     method: "POST",
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     headers: {
       "Authorization": `Bearer ${apiKey}`,
       "Content-Type": "application/json",

@@ -1,0 +1,32 @@
+[
+  {
+    "path": "lib/smartTools/workoutTemplates.ts",
+    "payload": "00.txt",
+    "before": null,
+    "after": "75aded77d71d2ebbf15885a06415e476cd937c7db3739709ce86d65f7447ad5d"
+  },
+  {
+    "path": "components/WorkoutLibrary.tsx",
+    "payload": "01.txt",
+    "before": null,
+    "after": "dfe7dd2b460f8447b8aeb3c2ba68c52ec07d8a1584cf09b97edaf4a8b99c3b0f"
+  },
+  {
+    "path": "app/workout-live.tsx",
+    "payload": "02.txt",
+    "before": "53b52364792192835ca63ed8a88cb3809bbc42a26fa9babf51600218259d67ea",
+    "after": "d8061ac5e88063b0fd109a23f90f51471ca23157f168bd9be879c16d85ac427c"
+  },
+  {
+    "path": "app/circle.tsx",
+    "payload": "03.txt",
+    "before": "365494aefa635cc4eb6e25eba995f5d4f49ed5329df3cc5659ae522440a8b994",
+    "after": "dc34ca7fc0f5676f708168e2112c1decf672399af9400502f7bab931296053da"
+  },
+  {
+    "path": "app/goal/[id].tsx",
+    "payload": "04.txt",
+    "before": "b4da750795e528e45cd11565846a99bca3c1757cf99fe3a7a3abed075edd3c8f",
+    "after": "9c6b26cd38054d65fb825700b56ea49f797808835bee174831c1f23b10f0283f"
+  }
+]

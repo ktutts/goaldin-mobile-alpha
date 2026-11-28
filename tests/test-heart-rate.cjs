@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const path = require('node:path');
-const source = path.join(__dirname,'../lib/smartTools/heartRateBLE.ts');
+const source = path.join(__dirname,'../packages/zoned-in-engine/core/heartRateMeasurement.ts');
 const compiled = ts.transpileModule(fs.readFileSync(source,'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020},
 }).outputText;

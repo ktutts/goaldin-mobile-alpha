@@ -27,8 +27,10 @@ export const capacityTargetMinutes: Record<CapacityLevel, number> = {
   low: 10,
 };
 
+// GOALDIN_V40_DISCOVERY_PACE — TODAY follows the local calendar date, not UTC midnight.
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  const date = new Date();
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
 
 export async function getCapacityForDate(
