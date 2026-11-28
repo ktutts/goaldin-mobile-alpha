@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -11,12 +13,15 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { saveDisplayName } from '@/lib/profileName';
 
 export default function Index() {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -33,11 +38,12 @@ export default function Index() {
 
   async function signIn() {
     if (!email.trim() || !password) {
-      Alert.alert('Sign in', 'Enter your email and password.');
+      setNotice('Enter your email and password.');
       return;
     }
 
     setLoading(true);
+    setNotice('');
 
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
@@ -46,37 +52,54 @@ export default function Index() {
 
     setLoading(false);
 
-    if (error) {
-      Alert.alert('Sign in failed', error.message);
-    }
+    if (error) setNotice(error.message);
   }
 
   async function signUp() {
     if (!email.trim() || password.length < 6) {
-      Alert.alert(
-        'Create account',
-        'Enter an email and a password of at least 6 characters.'
-      );
+      setNotice('Enter an email and a password of at least 6 characters.');
+      return;
+    }
+    if (!firstName.trim()) {
+      setNotice('Add a first name. Other people see this, not your email.');
       return;
     }
 
     setLoading(true);
+    setNotice('');
 
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
+      options: { data: { full_name: firstName.trim() } },
     });
 
-    setLoading(false);
-
     if (error) {
-      Alert.alert('Could not create account', error.message);
-    } else if (!data.session) {
-      Alert.alert(
-        'Check your email',
-        'Confirm your email address, then come back and sign in.'
-      );
+      setLoading(false);
+      setNotice(error.message);
+      return;
     }
+    if (data.session) {
+      try { await saveDisplayName(firstName); } catch { /* metadata already has the name */ }
+    }
+    setLoading(false);
+    if (!data.session) {
+      setNotice('Check your email to confirm your address, then come back and sign in.');
+    }
+  }
+
+  async function forgotPassword() {
+    if (!email.trim()) {
+      setNotice('Enter your email, then tap Forgot password.');
+      return;
+    }
+    setLoading(true);
+    setNotice('');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: 'goaldin://today',
+    });
+    setLoading(false);
+    setNotice(error ? error.message : 'If an account exists for that email, a reset link is on its way.');
   }
 
   if (loading) {
@@ -88,7 +111,8 @@ export default function Index() {
   }
 
   return (
-    <View style={s.page}>
+    <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={s.brand}>GOAL'D IN</Text>
 
       <Text style={s.hero}>
@@ -100,6 +124,18 @@ export default function Index() {
       </Text>
 
       <TextInput
+        value={firstName}
+        onChangeText={setFirstName}
+        placeholder="First name (for a new account)"
+        placeholderTextColor="#666"
+        autoCapitalize="words"
+        autoCorrect={false}
+        maxLength={40}
+        accessibilityLabel="First name"
+        style={s.input}
+      />
+
+      <TextInput
         value={email}
         onChangeText={setEmail}
         placeholder="Email"
@@ -107,6 +143,7 @@ export default function Index() {
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
+        accessibilityLabel="Email"
         style={s.input}
       />
 
@@ -126,6 +163,8 @@ export default function Index() {
           onPress={() => setShowPassword(!showPassword)}
           style={s.eyeButton}
           hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
         >
           <Ionicons
             name={showPassword ? 'eye-off-outline' : 'eye-outline'}
@@ -135,14 +174,21 @@ export default function Index() {
         </Pressable>
       </View>
 
-      <Pressable style={s.button} onPress={signIn}>
+      {!!notice && <Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
+
+      <Pressable style={s.forgot} onPress={() => void forgotPassword()} accessibilityRole="button">
+        <Text style={s.forgotText}>Forgot password?</Text>
+      </Pressable>
+
+      <Pressable testID="sign-in" style={s.button} onPress={signIn} accessibilityRole="button">
         <Text style={s.buttonText}>SIGN IN →</Text>
       </Pressable>
 
-      <Pressable style={s.secondary} onPress={signUp}>
+      <Pressable testID="create-account" style={s.secondary} onPress={signUp} accessibilityRole="button">
         <Text style={s.secondaryText}>CREATE ACCOUNT</Text>
       </Pressable>
-    </View>
+    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -150,8 +196,32 @@ const s = StyleSheet.create({
   page: {
     flex: 1,
     backgroundColor: '#0B0B0D',
-    padding: 24,
+  },
+
+  scroll: {
+    flexGrow: 1,
     justifyContent: 'center',
+    padding: 24,
+    paddingBottom: 48,
+  },
+
+  notice: {
+    color: '#F1C7B4',
+    fontSize: 15,
+    lineHeight: 21,
+    marginBottom: 12,
+  },
+
+  forgot: {
+    alignSelf: 'flex-start',
+    marginBottom: 14,
+    marginTop: -6,
+  },
+
+  forgotText: {
+    color: '#F0D06A',
+    fontWeight: '700',
+    fontSize: 14,
   },
 
   center: {

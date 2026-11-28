@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
+import { CoachLimitError, invokeCoach } from '@/lib/coachGate';
 import { prepareNextMoveLaunch } from '@/lib/workoutLaunch';
 
 /**
@@ -126,8 +127,9 @@ async function run(goalId: string): Promise<ReadinessResult> {
     return { state: 'review_milestone', detail: 'Review this milestone before preparing another Move.' };
   }
 
-  const { data: response, error: coachError } = await supabase.functions.invoke('goal-coach', {
-    body: {
+  let response: any;
+  try {
+    response = await invokeCoach<any>('goal-coach', {
       mode: 'continue-milestone', routineApproved: true,
       goalTitle: goal.title, currentMilestone: milestone.title,
       milestoneDescription: milestone.description ?? '',
@@ -135,9 +137,12 @@ async function run(goalId: string): Promise<ReadinessResult> {
       scheduleSummary: await scheduleSummary(goalId),
       progressEntries: progress,
       userMessage: 'Prepare one safe, ordinary next session INSIDE my already accepted milestone. Respect recorded progress and current readiness. My existing WHEN schedule stays unchanged. If I may have achieved the milestone, or a consequential decision or safety question is involved, request my review instead. Do not invent a new reminder, promise a date, or start recording.',
-    },
-  });
-  if (coachError || response?.error) return { state: 'unavailable', detail: cleanText(response?.error, 200) || coachError?.message || 'Coach unavailable.' };
+    });
+  } catch (error) {
+    if (error instanceof CoachLimitError) return { state: 'unavailable', detail: error.message };
+    return { state: 'unavailable', detail: error instanceof Error ? cleanText(error.message, 200) : 'Coach unavailable.' };
+  }
+  if (response?.error) return { state: 'unavailable', detail: cleanText(response.error, 200) || 'Coach unavailable.' };
   if (response?.milestoneReached === true) return { state: 'review_milestone', detail: cleanText(response?.message, 350) || 'Review and confirm this achievement.' };
   // The live Edge Function must explicitly authorize this limited routine mode.
   // Until updated/deployed, no automated AI-written changes are permitted.

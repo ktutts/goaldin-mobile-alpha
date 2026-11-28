@@ -6,6 +6,7 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { nameForNewProfile } from '@/lib/profileName';
 import SocialCircle from '@/components/SocialCircle';
 
 const GOLD = '#E7BA55';
@@ -113,7 +114,7 @@ export default function CircleScreen() {
       if (!profile.data) {
         const meta: any = user.user_metadata || {};
         const insert = await supabase.from('profiles').insert({
-          id: user.id, display_name: String(meta.full_name || user.email?.split('@')[0] || 'Member'),
+          id: user.id, display_name: nameForNewProfile(user),
           tagline: String(meta.tagline || ''), about: String(meta.about || ''),
           interests: Array.isArray(meta.interests) ? meta.interests : [],
         });

@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, PanResponder, Pressable, StyleSheet, Text, View, Modal } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAudioPlayer } from 'expo-audio';
+import { useOwnedAudioPlayer } from '@/lib/ownedAudioPlayer';
 
 const GOLD = '#D8B24A';
 const clamp = (value: number) => Math.max(30, Math.min(240, Math.round(value)));
 
 /** Optional, reusable rhythm companion. Audio/visual timing is foreground-only. */
 export default function RhythmTool() {
-  const player = useAudioPlayer(require('../assets/sounds/rhythm-click.wav'));
-  const accentPlayer = useAudioPlayer(require('../assets/sounds/rhythm-accent.wav'));
+  const player = useOwnedAudioPlayer(require('../assets/sounds/rhythm-click.wav'));
+  const accentPlayer = useOwnedAudioPlayer(require('../assets/sounds/rhythm-accent.wav'));
   const [bpm, setBpm] = useState(60);
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState(true);
@@ -71,18 +71,17 @@ export default function RhythmTool() {
       setBeat(index % beatsPerBar);
       if (soundRef.current) {
         try {
-          // Rewind the short click sample for each beat.
-          const target = accentRef.current && index % beatsPerBar === 0 ? accentPlayerRef.current : playerRef.current;
-          void target.seekTo(0).then(() => {
-            if (!cancelled && soundRef.current) target.play();
-          }).catch((error) => console.warn('Rhythm click unavailable:', error));
+          if (!cancelled && soundRef.current) {
+            const target = accentRef.current && index % beatsPerBar === 0 ? accentPlayerRef.current : playerRef.current;
+            target.seekAndPlay();
+          }
         } catch (error) { console.warn('Rhythm click unavailable:', error); }
       }
       index += 1;
       timeout = setTimeout(tick, Math.max(0, origin + index * interval - Date.now()));
     };
     tick();
-    return () => { cancelled = true; if (timeout) clearTimeout(timeout); playerRef.current.pause(); accentPlayerRef.current.pause(); };
+    return () => { cancelled = true; if (timeout) clearTimeout(timeout); };
   }, [playing, bpm, beatsPerBar]);
 
   const tapTempo = () => {

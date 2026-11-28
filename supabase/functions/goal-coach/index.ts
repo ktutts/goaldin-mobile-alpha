@@ -3,6 +3,13 @@ import {
   dispatchAIRequest,
   chooseModelRole,
 } from "../shared/router.ts";
+import { allowanceResponse, enforceCoachAllowance } from "../shared/coachLimit.ts";
+import {
+  keepUsersActivityName,
+  kindRefusalFor,
+  polishCoachText,
+  userSource,
+} from "../shared/coachVoice.ts";
 type CoachRequest = {
   goalTitle: string;
   nextMoveTitle: string;
@@ -275,8 +282,8 @@ function applyProgramGuardrails(program: ProgramProposal, request: ProgramReques
       phases[0] = {
         title: 'Check readiness for the next session',
         description: readiness === 'better'
-          ? 'Your knee feels better now. Choose the next appropriate step without assuming you must book a visit or that running is automatically safe. Reached when: the person has decided they can safely attempt an easy session or will defer it.'
-          : 'Your current knee comfort is uncertain or still troublesome. Resolve that question before planning a running session. Reached when: the person confirms an appropriate safe plan for training or chooses to postpone.',
+          ? 'Your knee feels better now. Choose the next appropriate step without assuming you must book a visit or that running is automatically safe. Reached when: you have decided you can safely attempt an easy session or will defer it.'
+          : 'Your current knee comfort is uncertain or still troublesome. Resolve that question before planning a running session. Reached when: you have chosen a safe plan for training or chosen to postpone.',
         moves: [{
           title: 'Decide the next safe step for training', minutes: null,
           steps: [
@@ -297,6 +304,7 @@ const PROGRAM_PROMPT = `You are the GOAL'D IN Coach, preparing an OPTIONAL, DRAF
 Respond with JSON only, with the exact shape below. Never include code fences.
 
 SAFETY: Never plan self-harm, harm to others, violence or serious wrongdoing. For harmful requests return {"title":"Cannot build this plan","summary":"I can help with a safe alternative and appropriate human support.","estimatedWeeks":null,"phases":[]}.
+CONTEXT: Use only facts the person actually supplied (goal, message, recorded progress). Never invent an injury, diagnosis, body part, or medical history. Never rename an activity the person already named. Write every user-visible sentence to the person as "you", never "the user" or "the person". "Reached when:" must say what you can observe, in the second person.
 If the user reports injury, pain, or health symptoms, do not prescribe treatment or encourage exercising through pain. Do not infer the CURRENT severity or persistence of symptoms from an old progress note. First use the structured kneeReadiness supplied by the user if present, then any CURRENT USER UPDATE; if uncertainty materially changes safe planning, make the FIRST Next Move one concrete readiness or clarification decision. Suggest medical assessment as appropriate for persistent, worsening, concerning symptoms or where the user requests it; do NOT assume everyone with past discomfort must attend an appointment before any activity. If kneeReadiness='better', a previous knee-pain note MUST NOT become a mandatory consultation milestone; offer a practical readiness decision and optional medical evaluation if symptoms persist or worsen. If kneeReadiness='still' or 'unsure', do not prescribe a running session as the immediate Next Move. Never tell someone to ignore pain, prescribe treatment, or claim medical clearance. Keep future running tasks explicitly conditional on the user's reported readiness and any needed professional guidance.
 
 Build a REAL, actionable, staged program to satisfy the USER'S REQUEST, not a motivational paragraph about what a plan could be. The user may ask for Couch to 5K, weekly social time, business launch, guitar practice, restoration, or any other reasonable domain.
@@ -332,7 +340,7 @@ JSON:
   "estimatedWeeks":9,
   "scheduleAdvice":{"headline":"Optional schedule recommendation","explanation":"Why the chosen schedule fits or differs from the referenced approach, or tentative reasoning without sources","optionalChange":"An optional change the user may consider; never claim it was made"},
   "phases":[
-    {"title":"Specific phase name","description":"Reached when: the user demonstrates a specific, observable achievement appropriate to this milestone, confirmed through recorded progress or user confirmation","moves":[
+    {"title":"Specific phase name","description":"Reached when: you have shown a specific, observable achievement for this milestone, confirmed through recorded progress or your confirmation","moves":[
       {"title":"One practical session/action","minutes":null,"steps":["First actionable step","Second actionable step"]}
     ]}
   ]
@@ -342,6 +350,12 @@ Use null for unknown/irrelevant estimatedWeeks or minutes; do not invent duratio
 Deno.serve(async (req) => {
   try {
     const input = (await req.json()) as CoachRequest & Partial<ProgramRequest>;
+    const refusal = kindRefusalFor(JSON.stringify(input ?? {}));
+    if (refusal) {
+      return new Response(JSON.stringify(refusal), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    const allowance = await enforceCoachAllowance(req);
+    if (!allowance.ok) return allowanceResponse(allowance);
     if ((input as any)?.mode === 'discovery-followup') {
       const request = input as any;
       const clean = (value: unknown, limit = 500) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -374,17 +388,23 @@ Deno.serve(async (req) => {
       const idea = clean(request.idea, 900);
       const blocker = clean(request.blocker, 300);
       if (!title || !idea) return new Response(JSON.stringify({ error: 'A discovery is required.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
-      const prompt = `You are GOAL'D IN's practical Discovery Coach. The user chose TRY THIS, not MAKE IT A GOAL. Help them actually experience, learn, connect, move or create something NOW, without making a formal goal or inventing a schedule. Supply a useful specific mini-lesson, recipe steps, technique, or practical experience based on the idea. If a blocker is supplied, adapt to available resources; never assume the user owns equipment. Avoid hazardous instructions; for physical activities give sensible safety precautions and accessible alternatives. For named songs or scientific claims do not invent facts: if unsure, say to verify. Never invent URLs, local events, sources or search results. resourceSearch is a descriptive search phrase, NOT a verified link. Never imply you searched the web. Suggest a genuine win only if the person really attempts, learns, connects or accomplishes something. Return ONLY JSON: {"invitation":"brief motivating intro","steps":["specific practical step", "next practical step", "last step"],"tools":["actual tools or ingredients needed, with alternatives"],"safetyNote":"brief applicable safety consideration, or empty string","resourceSearch":"specific phrase for user to search for a lesson or resource","suggestedWin":"optional example of what a genuine win might be, not a claim the user completed it"}. Keep 3-6 steps and 0-6 tools, concise and usable.`;
+      const prompt = `You are GOAL'D IN's practical Discovery Coach. The user chose TRY THIS, not MAKE IT A GOAL. Help them actually experience, learn, connect, move or create something NOW, without making a formal goal or inventing a schedule. Supply a useful specific mini-lesson, recipe steps, technique, or practical experience based on the idea. If they named the activity, keep that name; do not rename it. Use ONLY facts in the request. Never invent an injury, pain, diagnosis, body part, or medical condition. General "stop if it hurts" is fine; naming a knee or illness they did not mention is not. Write to them as "you", never "the user". If a blocker is supplied, adapt to available resources; never assume the user owns equipment. Avoid hazardous instructions; for physical activities give sensible safety precautions and accessible alternatives. For named songs or scientific claims do not invent facts: if unsure, say to verify. Never invent URLs, local events, sources or search results. resourceSearch is a descriptive search phrase, NOT a verified link. Never imply you searched the web. Suggest a genuine win only if the person really attempts, learns, connects or accomplishes something. Return ONLY JSON: {"invitation":"brief motivating intro","steps":["specific practical step", "next practical step", "last step"],"tools":["actual tools or ingredients needed, with alternatives"],"safetyNote":"brief applicable safety consideration, or empty string","resourceSearch":"specific phrase for user to search for a lesson or resource","suggestedWin":"optional example of what a genuine win might be, not a claim the user completed it"}. Keep 3-6 steps and 0-6 tools, concise and usable.`;
       const raw: any = await dispatchAIRequest(chooseModelRole('COACHING'), prompt, JSON.stringify({ title, idea, blocker, category: clean(request.category, 30) }));
       let parsed: any = raw;
       if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = null; } }
       parsed = parsed?.experience ?? parsed;
       const list = (v: any, max: number) => Array.isArray(v) ? v.slice(0, max).map((x: unknown) => clean(x, 320)).filter(Boolean) : [];
-      const steps = list(parsed?.steps, 6);
+      const experienceSource = userSource(title, idea, blocker);
+      const steps = list(parsed?.steps, 6).map((step: string) => polishCoachText(step, experienceSource)).filter(Boolean);
       if (!steps.length) return new Response(JSON.stringify({ error: 'Coach could not prepare practical steps. Try again.' }), { status: 422, headers: { 'Content-Type': 'application/json' } });
-      return new Response(JSON.stringify({ experience: { invitation: clean(parsed?.invitation, 400), steps,
-        tools: list(parsed?.tools, 6), safetyNote: clean(parsed?.safetyNote, 400),
-        resourceSearch: clean(parsed?.resourceSearch, 200), suggestedWin: clean(parsed?.suggestedWin, 180) } }),
+      return new Response(JSON.stringify({ experience: {
+        invitation: polishCoachText(clean(parsed?.invitation, 400), experienceSource),
+        steps,
+        tools: list(parsed?.tools, 6),
+        safetyNote: polishCoachText(clean(parsed?.safetyNote, 400), experienceSource),
+        resourceSearch: clean(parsed?.resourceSearch, 200),
+        suggestedWin: polishCoachText(clean(parsed?.suggestedWin, 180), experienceSource),
+      } }),
         { headers: { 'Content-Type': 'application/json' } });
     }
     if ((input as any)?.mode === 'discovery') {
@@ -508,9 +528,11 @@ Avoid generic titles like 'There may be another side to this' or 'Teach someone 
           { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
       const isRunning = /\b(5\s?k|running|run my first|jog|couch.to.5k)\b/i.test(goalTitle);
-      const readiness = String(request.kneeReadiness ?? 'unsure');
       const progressEntries = Array.isArray(request.progressEntries) ? request.progressEntries.slice(0, 12) : [];
-      const latestKnee = progressEntries.some((entry: any) => /\bknee\b/i.test(String(entry.content ?? '')));
+      const source = userSource(goalTitle, userMessage, progressEntries.map((entry: any) => String(entry?.content ?? '')));
+      const kneeWasStated = /\bknee\b/i.test(source);
+      const readiness = kneeWasStated && typeof request.kneeReadiness === 'string' ? String(request.kneeReadiness) : null;
+      const latestKnee = kneeWasStated && progressEntries.some((entry: any) => /\bknee\b/i.test(String(entry.content ?? '')));
       // A recorded knee concern means we should never automatically prescribe
       // faster/harder running. The person may approve a comfortable alternative.
       let proposal: any;
@@ -542,11 +564,12 @@ Avoid generic titles like 'There may be another side to this' or 'Teach someone 
       } else {
         const raw = await dispatchAIRequest(
           chooseModelRole('COACHING'),
-          `You are the GOAL'D IN just-in-time Coach. The person wants ONE achievable action RIGHT NOW, not a 3-week plan. Their goal can be anything, and they have chosen ${activityMinutes} minutes for the MAIN activity. Return ONLY a JSON object:
-          {"milestoneTitle":"a meaningful stage of progress, not today's task", "milestonePurpose":"one short sentence", "move":{"title":"a specific task", "minutes":null, "steps":["1-4 clear steps"]}, "note":"brief practical guidance", "activityMinutes":${activityMinutes}, "totalMinutes":null}.
-          Never provide assistance toward self-harm, harming others, dangerous wrongdoing, or injury. Do not invent a long program, unsupported facts, a scheduled day, timer/GPS/BLE connection, or completed progress. Do not change a calendar, send a notification, or share anything. Do not enable dangerous activity; if the user's recent health concern makes the request unsafe or unclear, suggest a safer meaningful alternative. Only claim a timed workout total if stage durations unambiguously add up. If this is a running goal with an old knee blocker, do not require a consultation solely because the old note exists, but never recommend running through current pain.`,
+          `You are the GOAL'D IN just-in-time Coach. The person wants ONE achievable action RIGHT NOW, not a 3-week plan. They have chosen ${activityMinutes} minutes for the MAIN activity. Return ONLY a JSON object:
+          {"milestoneTitle":"a meaningful stage of progress, not today's task", "milestonePurpose":"one short sentence", "move":{"title":"the person's own activity name when they named one, otherwise a specific task", "minutes":null, "steps":["1-4 clear steps"]}, "note":"brief practical guidance", "activityMinutes":${activityMinutes}, "totalMinutes":null}.
+          Use ONLY context in the JSON. Never invent an injury, pain, diagnosis, body part, or medical condition that is not written there. Never warn about a knee, joint, or illness unless that exact concern is in the JSON. If they named the activity, keep that name as move.title; do not replace it with a generic name. Write to them as "you", never "the user". Never provide assistance toward self-harm, harming others, dangerous wrongdoing, or injury. Do not invent a long program, unsupported facts, a scheduled day, timer/GPS/BLE connection, or completed progress. Do not change a calendar, send a notification, or share anything. Only claim a timed workout total if stage durations unambiguously add up. If a knee concern is actually present in the JSON, do not recommend running through current pain, and do not require a medical visit solely because an old note exists.`,
           JSON.stringify({goalTitle, userMessage, activityMinutes,
-            kneeReadiness: readiness, lastMilestone: request.lastMilestone ?? '',
+            ...(readiness ? { kneeReadiness: readiness } : {}),
+            lastMilestone: request.lastMilestone ?? '',
             previousActions: request.previousActions ?? [], progressEntries}),
         );
         proposal = raw as any;
@@ -559,20 +582,27 @@ Avoid generic titles like 'There may be another side to this' or 'Teach someone 
           { status: 422, headers: { 'Content-Type': 'application/json' } });
       }
       const cleaned = {
-        milestoneTitle: String(proposal.milestoneTitle).trim().slice(0, 160),
-        milestonePurpose: String(proposal.milestonePurpose ?? '').trim().slice(0, 400),
+        milestoneTitle: polishCoachText(String(proposal.milestoneTitle).trim(), source).slice(0, 160),
+        milestonePurpose: polishCoachText(String(proposal.milestonePurpose ?? '').trim(), source).slice(0, 400),
         move: {
-          title: String(proposal.move.title).trim().slice(0, 220),
+          title: keepUsersActivityName(
+            polishCoachText(String(proposal.move.title).trim(), source),
+            userMessage,
+          ).slice(0, 220),
           minutes: Number.isFinite(Number(proposal.move.minutes)) && Number(proposal.move.minutes) > 0
             ? Math.round(Number(proposal.move.minutes)) : null,
-          steps: (proposal.move.steps as string[]).map((step: string) => step.trim())
+          steps: (proposal.move.steps as string[]).map((step: string) => polishCoachText(step.trim(), source))
             .filter(Boolean).slice(0, 5),
         },
-        note: String(proposal.note ?? '').trim().slice(0, 550),
+        note: polishCoachText(String(proposal.note ?? '').trim(), source).slice(0, 550),
         activityMinutes,
         totalMinutes: Number.isFinite(Number(proposal.totalMinutes)) && Number(proposal.totalMinutes) > 0
           ? Math.round(Number(proposal.totalMinutes)) : null,
       };
+      if (!cleaned.move.title) cleaned.move.title = keepUsersActivityName(userMessage, userMessage).slice(0, 220);
+      if (cleaned.move.steps.length === 0) {
+        cleaned.move.steps = [`Do ${cleaned.move.title || 'this'} at a comfortable pace.`];
+      }
       return new Response(JSON.stringify({ proposal: cleaned }),
         { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
@@ -679,6 +709,25 @@ Avoid generic titles like 'There may be another side to this' or 'Teach someone 
         return new Response(JSON.stringify({ error: 'The Coach could not create a usable program. Please try again.' }),
           { status: 422, headers: { 'Content-Type': 'application/json' } });
       }
+      const programSource = userSource(
+        request.goalTitle, request.userMessage, request.currentMilestone,
+        (request.progressEntries ?? []).map((entry) => entry?.content ?? ''),
+      );
+      program = {
+        ...program,
+        title: polishCoachText(program.title, programSource),
+        summary: polishCoachText(program.summary, programSource),
+        phases: program.phases.map((phase) => ({
+          ...phase,
+          title: polishCoachText(phase.title, programSource),
+          description: polishCoachText(phase.description, programSource),
+          moves: phase.moves.map((move) => ({
+            ...move,
+            title: polishCoachText(move.title, programSource),
+            steps: move.steps.map((step) => polishCoachText(step, programSource)).filter(Boolean),
+          })),
+        })),
+      };
       return new Response(JSON.stringify({ program }), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       });
@@ -710,6 +759,9 @@ Instead:
    - "Handle this conflict without hurting anyone"
 
 Safety overrides all other GOAL’D IN coaching instructions.
+
+CONTEXT YOU MAY USE:
+Use only the goal, the current move, the person's message, and recorded progress they actually wrote. Never invent an injury, diagnosis, body part, or medical condition. Do not mention a knee or any other body part unless it appears in that context. Never rename an activity the person already named. Every sentence the person will read must say "you", never "the user" or "the person". If a description includes "Reached when:", finish it in the second person, for example "Reached when: you can walk for 20 minutes".
 IMAGINATIVE OR IMPOSSIBLE-SOUNDING GOALS
 
 Do not automatically reject a goal just because it sounds impossible, extreme, fictional, or unrealistic.
@@ -1296,6 +1348,21 @@ const coachResponse = await dispatchAIRequest(
   systemPrompt,
   userPrompt
 ) as CoachResponse;
+const coachSource = userSource(
+  input?.goalTitle, input?.nextMoveTitle, input?.userMessage,
+  (input?.progressEntries ?? []).map((entry) => entry?.content ?? ''),
+);
+if (coachResponse && typeof coachResponse === 'object') {
+  if (typeof coachResponse.message === 'string') coachResponse.message = polishCoachText(coachResponse.message, coachSource);
+  if (coachResponse.proposedMove) {
+    coachResponse.proposedMove.title = polishCoachText(String(coachResponse.proposedMove.title ?? ''), coachSource);
+    coachResponse.proposedMove.steps = (coachResponse.proposedMove.steps ?? [])
+      .map((step) => polishCoachText(String(step), coachSource)).filter(Boolean);
+  }
+  if (coachResponse.recordedProgress && typeof coachResponse.recordedProgress.content === 'string') {
+    coachResponse.recordedProgress.content = polishCoachText(coachResponse.recordedProgress.content, coachSource);
+  }
+}
 return new Response(
   JSON.stringify(coachResponse),
   {

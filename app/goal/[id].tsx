@@ -16,6 +16,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCapacityForDate, capacityLabels } from '@/lib/capacity';
 import Constants from 'expo-constants';
 import { getGoalCoachResponse, getGoalProgramProposal, getQuickMoveProposal } from "@/lib/goalCoach";
+import { coachNoticeFromError, invokeCoach } from "@/lib/coachGate";
+import { speakToYou } from "@/lib/coachCopy";
+import CoachNotice from "@/components/CoachNotice";
 import type { CoachEvidence, CoachScheduleAdvice } from "@/lib/goalCoach";
 import { prepareWorkout } from '@/lib/workoutPreparation';
 import { prepareNextMoveLaunch } from '@/lib/workoutLaunch';
@@ -240,6 +243,15 @@ const [adaptedCompletedSteps, setAdaptedCompletedSteps] = useState<number[]>([])
   const [quickTotalMinutes, setQuickTotalMinutes] = useState<number | null>(null);
   const [quickThinking, setQuickThinking] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
+  const [coachNotice, setCoachNotice] = useState<{ title: string; body: string } | null>(null);
+  const pageScroll = useRef<ScrollView>(null);
+  const showCoachNotice = (error: unknown) => {
+    const notice = coachNoticeFromError(error);
+    if (!notice) return false;
+    setCoachNotice(notice);
+    requestAnimationFrame(() => pageScroll.current?.scrollTo({ y: 0, animated: true }));
+    return true;
+  };
 
   const [pathThinking, setPathThinking] = useState(false);
   const [pathSaving, setPathSaving] = useState(false);
@@ -394,8 +406,10 @@ minutes: 0,
     setCoachInput('');
     setShowChangedMenu(false);
   } catch (error) {
-    console.error('GOAL COACH ERROR:', error);
-    setCoachMessage("I couldn't reach the coach right now. Try again.");
+    if (!showCoachNotice(error)) {
+      console.error('GOAL COACH ERROR:', error);
+      setCoachMessage("I couldn't reach the coach right now. Try again.");
+    }
   } finally {
     setCoachThinking(false);
   }
@@ -799,20 +813,16 @@ if (upcomingMove) {
 
       // Continuation needs a dedicated mode. Routine coaching intentionally
       // returns proposedMove:null for a move that was just completed.
-      const { data: response, error: continuationError } = await supabase.functions.invoke('goal-coach', {
-        body: {
-          mode: 'continue-milestone', goalTitle: goal.title,
-          currentMilestone: activeMilestone.title,
-          milestoneDescription: activeMilestone.description ?? '',
-          completedMoves: completedMoves.map((move) => move.title),
-          scheduleSummary: scheduleText,
-          progressEntries: previousProgress ?? [],
-          userMessage,
-        },
+      const response = await invokeCoach<any>('goal-coach', {
+        mode: 'continue-milestone', goalTitle: goal.title,
+        currentMilestone: activeMilestone.title,
+        milestoneDescription: activeMilestone.description ?? '',
+        completedMoves: completedMoves.map((move) => move.title),
+        scheduleSummary: scheduleText,
+        progressEntries: previousProgress ?? [],
+        userMessage,
       });
-      if (continuationError || response?.error) {
-        throw continuationError ?? new Error(String(response.error));
-      }
+      if (response?.error) throw new Error(String(response.error));
       if (response?.milestoneReached === true) {
         setCoachMessage(response.message ?? 'You may have reached this milestone. Review and confirm it when ready.');
         setContinuationError('The Coach sees evidence that this milestone may have been reached. Review it instead of adding another task.');
@@ -838,8 +848,10 @@ if (upcomingMove) {
       setContinuationDraft({ title, steps, minutes: null });
       setCoachMessage(response?.message ?? 'Review the suggested Next Move before saving it.');
     } catch (err) {
-      console.error('Could not suggest next move:', err);
-      setContinuationError('The Coach could not suggest a Next Move right now. You can still create one yourself.');
+      if (!showCoachNotice(err)) {
+        console.error('Could not suggest next move:', err);
+        setContinuationError('The Coach could not suggest a Next Move right now. You can still create one yourself.');
+      }
     } finally {
       setContinuationLoading(false);
     }
@@ -1011,8 +1023,10 @@ if (upcomingMove) {
       setShowScheduleReason(false);
       setShowPathContext(false);
     } catch (err) {
-      console.error('Could not suggest next milestones:', err);
-      setPathError('Could not reach the Coach. Your completed milestones are safe; you can still write your own.');
+      if (!showCoachNotice(err)) {
+        console.error('Could not suggest next milestones:', err);
+        setPathError('Could not reach the Coach. Your completed milestones are safe; you can still write your own.');
+      }
     } finally {
       setPathThinking(false);
     }
@@ -1057,8 +1071,10 @@ if (upcomingMove) {
       setQuickCoachNote(result.note);
       setQuickTotalMinutes(result.totalMinutes);
     } catch (error) {
-      console.error('Could not suggest an immediate activity:', error);
-      setQuickError('Could not reach the Coach. Your progress and schedule are unchanged.');
+      if (!showCoachNotice(error)) {
+        console.error('Could not suggest an immediate activity:', error);
+        setQuickError('Could not reach the Coach. Your progress and schedule are unchanged.');
+      }
     } finally {
       setQuickThinking(false);
     }
@@ -1723,8 +1739,9 @@ const completedMilestones = milestones.filter(
 
   return (
     <SafeAreaView style={s.page} edges={["top"]}>
-      <ScrollView contentContainerStyle={s.scroll}>
+      <ScrollView ref={pageScroll} contentContainerStyle={s.scroll}>
         <Pressable style={s.backButton} onPress={() => router.back()}><Text style={s.backText}>← BACK</Text></Pressable>
+        {coachNotice ? <CoachNotice title={coachNotice.title} body={coachNotice.body} onDismiss={() => setCoachNotice(null)} /> : null}
 
         <Text style={s.brand}>GOAL'D IN</Text>
 
@@ -2401,6 +2418,9 @@ unfinishedDisplayedSteps.length === 0 ? (      <Text
   </Pressable>
 </View>
 <Pressable
+  testID="coach-button"
+  accessibilityRole="button"
+  accessibilityLabel="Ask the Coach"
   onPress={submitCoachInput}
   disabled={!coachInput.trim() || coachThinking}
   style={{
@@ -2674,10 +2694,10 @@ setAdaptedMove({
   setShowReminderMenu(true);
 }
   } catch (error) {
-    console.error('GOAL COACH QUICK OPTION ERROR:', error);
-    setCoachMessage(
-      "I couldn't adjust that move right now. Try again."
-    );
+    if (!showCoachNotice(error)) {
+      console.error('GOAL COACH QUICK OPTION ERROR:', error);
+      setCoachMessage("I couldn't adjust that move right now. Try again.");
+    }
   } finally {
     setCoachThinking(false);
   }
@@ -2945,7 +2965,7 @@ setAdaptedMove({
                   <TextInput value={quickRequest} onChangeText={(value) => { setQuickRequest(value); setQuickDraft(null); }}
                     multiline placeholder="I feel good, and I want to do something right now..." placeholderTextColor="#777777"
                     style={{ color: '#FFFFFF', borderWidth: 1, borderColor: '#6C562D', borderRadius: 10, padding: 11, minHeight: 60, textAlignVertical: 'top' }} />
-                  <Pressable onPress={() => void suggestSomethingNow()} disabled={quickThinking || pathSaving}
+                  <Pressable testID="coach-button" accessibilityRole="button" accessibilityLabel="Ask the Coach" onPress={() => void suggestSomethingNow()} disabled={quickThinking || pathSaving}
                     style={{ backgroundColor: '#D8B24A', padding: 13, borderRadius: 10, alignItems: 'center', opacity: quickThinking ? 0.6 : 1 }}>
                     <Text style={{ color: '#111111', fontWeight: '900' }}>{quickThinking ? 'COACH THINKING...' : 'SUGGEST MY ACTIVITY →'}</Text>
                   </Pressable>
@@ -3092,7 +3112,7 @@ setAdaptedMove({
                           </Text>
                         </Pressable>
                         <Text style={{ color: '#B9B9B9', fontSize: 13, lineHeight: 18 }} numberOfLines={expanded ? undefined : 2}>
-                          {phase.description || 'A meaningful next stage'}
+                          {phase.description ? speakToYou(phase.description) : 'A meaningful next stage'}
                         </Text>
                         <Text style={{ color: '#CEAD61', fontSize: 11, fontWeight: '800' }}>{phase.moves.length} NEXT MOVE{phase.moves.length === 1 ? '' : 'S'} · FIRST: {phase.moves[0]?.title ?? 'To be decided'}</Text>
                         <Pressable onPress={() => setExpandedPathPhase(expanded ? null : i)} style={{ paddingVertical: 6 }}>
@@ -3459,7 +3479,7 @@ backgroundColor:
                   lineHeight: 20,
                 }}
               >
-                {milestone.description}
+                {speakToYou(milestone.description)}
               </Text>
             ) : null}
 

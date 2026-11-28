@@ -17,6 +17,9 @@ import React, { useEffect, useRef, useState } from 'react';import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { getGoalCoachResponse, getGoalProgramProposal } from '@/lib/goalCoach';
+import { coachNoticeFromError } from '@/lib/coachGate';
+import { speakToYou } from '@/lib/coachCopy';
+import CoachNotice from '@/components/CoachNotice';
 import type { GoalProgram } from '@/lib/goalCoach';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -34,7 +37,7 @@ import {
   scheduleGuidedTimerNotifications,
   cancelTimerNotifications,
 } from '../../../lib/smartTools/timerNotifications';
-import { useAudioPlayer } from 'expo-audio';
+import { useOwnedAudioPlayer } from '@/lib/ownedAudioPlayer';
 import * as Speech from 'expo-speech';
 import RhythmTool from '../../../components/RhythmTool';
 import InstrumentTuner from '../../../components/InstrumentTuner';
@@ -99,9 +102,7 @@ export default function MilestoneWorkspace() {
   const [bleDevices, setBleDevices] = useState<ConnectedDevice[]>([]);
 const [scanningBle, setScanningBle] = useState(false);
 const [hasScannedBle, setHasScannedBle] = useState(false);
-  const timerAlarm = useAudioPlayer(
-  require('../../../assets/sounds/timer-alarm.wav')
-);
+  const timerAlarm = useOwnedAudioPlayer(require('../../../assets/sounds/timer-alarm.wav'));
   const params = useLocalSearchParams<{ milestoneId: string }>();
   const milestoneId = params.milestoneId;
 
@@ -180,7 +181,13 @@ const [showInstrumentTuner, setShowInstrumentTuner] = useState(false);
 const [showProgramSchedule, setShowProgramSchedule] = useState(false);
 const [guidanceAnswer, setGuidanceAnswer] = useState('');
 const [guidanceResponse, setGuidanceResponse] = useState('');
-const [guidanceLoading, setGuidanceLoading] = useState(false);
+  const [guidanceLoading, setGuidanceLoading] = useState(false);
+  const [coachNotice, setCoachNotice] = useState<{ title: string; body: string } | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const showCoachNotice = (notice: { title: string; body: string }) => {
+    setCoachNotice(notice);
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: true }));
+  };
 // A requested full program is proposed first. No database writes before approval.
 const [programDraft, setProgramDraft] = useState<GoalProgram | null>(null);
 const [programResearchOptIn, setProgramResearchOptIn] = useState(false);
@@ -255,6 +262,8 @@ async function requestGuidance() {
 
     setGuidanceResponse(response?.message ?? "I couldn't reach the coach. Please try again.");
   } catch (error) {
+    const notice = coachNoticeFromError(error);
+    if (notice) { showCoachNotice(notice); setGuidanceResponse(''); return; }
     console.error('Guidance request failed:', error);
     setGuidanceResponse("I couldn't reach the coach. Please try again.");
   } finally {
@@ -349,8 +358,7 @@ async function approveProgram() {
   setTimerDone(true);
         if (Date.now() - endAt < 2000) {
   Vibration.vibrate(400);
-  timerAlarm.seekTo(0);
-  timerAlarm.play();
+  timerAlarm.seekAndPlay();
 }
         void clearTimerState().catch((error) => {
   console.error('Could not clear completed timer:', error);
@@ -707,8 +715,12 @@ if (recoveredIndex !== (saved.guidedStageIndex ?? 0)) {
         reviewedEntry.entry_type === 'blocker' || concerningNote
       )));
     } catch (error) {
-      console.error('Could not review recorded progress:', error);
-      setProgressCoachMessage("The Coach couldn't connect right now. Your progress was saved.");
+      const notice = coachNoticeFromError(error);
+      if (notice) showCoachNotice(notice);
+      else {
+        console.error('Could not review recorded progress:', error);
+        setProgressCoachMessage("The Coach couldn't connect right now. Your progress was saved.");
+      }
     } finally {
       setReviewingProgress(false);
     }
@@ -1101,14 +1113,15 @@ const handleFindBluetoothTools = async () => {
 
   return (
     <SafeAreaView style={s.page}>
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+        {coachNotice ? <CoachNotice title={coachNotice.title} body={coachNotice.body} onDismiss={() => setCoachNotice(null)} /> : null}
         <Pressable onPress={() => router.back()} style={s.back}>
           <Text style={s.backText}>← YOUR PATH</Text>
         </Pressable>
 
         <Text style={s.kicker}>YOUR PATH  /  MILESTONE</Text>
         <Text style={s.title}>{milestone.title}</Text>
-        {milestone.description ? <Text style={s.desc}>{milestone.description}</Text> : null}
+        {milestone.description ? <Text style={s.desc}>{speakToYou(milestone.description)}</Text> : null}
 
         <View style={s.divider} />
 
@@ -1249,6 +1262,9 @@ const handleFindBluetoothTools = async () => {
    <Text style={{ color: '#9E9E9E', fontSize: 11, flex: 1, lineHeight: 16 }}>Optional public web research (sends only the goal title if a search service is connected; off by default)</Text>
  </Pressable>
 <Pressable
+  testID="coach-button"
+  accessibilityRole="button"
+  accessibilityLabel="Ask the Coach"
   onPress={requestGuidance}
   disabled={guidanceLoading || !guidanceAnswer.trim()}
   style={[s.timerToggle, { marginTop: 12 }]}
@@ -1313,7 +1329,7 @@ const handleFindBluetoothTools = async () => {
         </Pressable>
         {expandedProgramPhase === index && (
         <>
-        {phase.description ? <Text style={{ color: '#BBBBBB', marginTop: 4 }}>{phase.description}</Text> : null}
+        {phase.description ? <Text style={{ color: '#BBBBBB', marginTop: 4 }}>{speakToYou(phase.description)}</Text> : null}
         {phase.moves.map((move, i) => {
           const moveKey = `${index}:${i}`;
           const selected = selectedProgramMoves.includes(moveKey);
@@ -1440,7 +1456,7 @@ if (stages && stages.length > 1) {
   placeholderTextColor="#888888"
   style={s.timerInput}
 />
-             <Pressable onPress={() => startTimer()} style={s.startBtn}>
+             <Pressable testID="start-run" accessibilityRole="button" accessibilityLabel="Start run" onPress={() => startTimer()} style={s.startBtn}>
                 <Text style={s.startText}>START TIMER</Text>
               </Pressable>
             </View>
@@ -1449,12 +1465,14 @@ if (stages && stages.length > 1) {
 
        {nextMove && nextMove.estimated_minutes > 0 && endAt === null && secondsLeft === 0 && !timerDone && (
          <Pressable
+           testID="start-run"
            onPress={() => {
              const duration = Number(nextMove.estimated_minutes);
              if (Number.isFinite(duration) && duration > 0) startTimer(Math.round(duration * 60));
            }}
            style={s.primaryAction}
            accessibilityRole="button"
+           accessibilityLabel="Start run"
          >
            <Text style={s.primaryActionText}>▶ {/(guitar|chord|piano|music|instrument|drum|sing|practice)/i.test(`${milestone.title} ${nextMove.title}`) ? 'START PRACTICE' : /\b(run|jog|walk)\b/i.test(nextMove.title) ? 'START ACTIVITY' : 'START MOVE TIMER'}</Text>
            <Text style={s.primaryActionSub}>{nextMove.estimated_minutes} MIN · Timer and activity recording start together</Text>
@@ -1469,7 +1487,7 @@ if (stages && stages.length > 1) {
             {timerDone ? (
               <Text style={s.timerDone}>Time's up.</Text>
             ) : (
-              <Text style={s.timerClock}>{`${mm}:${ss}`}</Text>
+              <Text testID="run-timer" accessibilityLabel={`Timer ${mm}:${ss}`} style={s.timerClock}>{`${mm}:${ss}`}</Text>
             )}
             <Pressable
   onPress={
@@ -1550,6 +1568,9 @@ if (stages && stages.length > 1) {
                 : 'Your progress is in this milestone history. Want the Coach to suggest what comes next?'}
             </Text>
             <Pressable
+              testID="coach-button"
+              accessibilityRole="button"
+              accessibilityLabel="Ask Coach to review"
               onPress={() => void reviewRecordedProgress()}
               disabled={reviewingProgress}
               style={s.progressCoachAction}

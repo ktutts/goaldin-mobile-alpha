@@ -40,7 +40,7 @@ function createHarness({pending=false, completed=true, blocker=false, approved=t
   routineReady:true, milestoneReached:false,
   proposedMove:{title:'Practice song verse, session 2',steps:['Tune guitar','Practice the first verse slowly'],minutes:15}},error:null}}}};
  const mockStorage={getItem:async(key)=>key.startsWith('goaldin-auto-prepare-') ? String(approved) : null};
- const sandbox={exports:{},require(n){if(n==='@/lib/supabase')return {supabase};if(n==='@react-native-async-storage/async-storage')return {default:mockStorage};if(n==='@/lib/workoutLaunch')return {prepareNextMoveLaunch:async()=>{calls.prepared++;return null}};throw Error('Unexpected import '+n)},console,Date,Map,Math,Number,String,Array,Promise,RegExp,setTimeout};
+ const sandbox={exports:{},require(n){if(n==='@/lib/supabase')return {supabase};if(n==='@react-native-async-storage/async-storage')return {default:mockStorage};if(n==='@/lib/workoutLaunch')return {prepareNextMoveLaunch:async()=>{calls.prepared++;return null}};if(n==='@/lib/coachGate')return {CoachLimitError:class CoachLimitError extends Error{},invokeCoach:async(_name,body)=>supabase.functions.invoke('goal-coach',{body}).then((result)=>{if(result.error)throw result.error;return result.data})};throw Error('Unexpected import '+n)},console,Date,Map,Math,Number,String,Array,Promise,RegExp,setTimeout};
  vm.runInNewContext(out.outputText,sandbox,{filename:'nextMoveReadiness.ts'});
  return {ensure:sandbox.exports.ensureNextMoveReady,calls,actions,goal,milestone};
 }

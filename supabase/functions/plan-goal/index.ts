@@ -3,6 +3,8 @@ import {
   dispatchAIRequest,
   chooseModelRole,
 } from "../shared/router.ts";
+import { allowanceResponse, enforceCoachAllowance } from "../shared/coachLimit.ts";
+import { kindRefusalFor, polishCoachText, userSource } from "../shared/coachVoice.ts";
 
 function buildFirstMove(title: string, target: string) {
   const text = `${title} ${target}`.toLowerCase();
@@ -94,7 +96,7 @@ type PlannedMove = {
   steps: string[];
 };
 
-function normalizeAIResponse(raw: unknown, title: string, outcome: string): Record<string, unknown> | null {
+function normalizeAIResponse(raw: unknown, title: string, outcome: string, source = `${title}\n${outcome}`): Record<string, unknown> | null {
   let candidate = raw;
   if (typeof candidate === 'string') {
     try { candidate = JSON.parse(candidate); } catch { return null; }
@@ -114,7 +116,7 @@ function normalizeAIResponse(raw: unknown, title: string, outcome: string): Reco
       horizon: typeof plan.horizon === 'string' ? plan.horizon : 'project',
       planningMode: 'milestones', needsClarification: true,
       clarificationQuestion, clarificationOptions, milestones: [], firstMove: null,
-      coachMessage: typeof plan.coachMessage === 'string' ? plan.coachMessage : null,
+      coachMessage: typeof plan.coachMessage === 'string' ? polishCoachText(plan.coachMessage, source) : null,
     };
   }
 
@@ -132,18 +134,19 @@ function normalizeAIResponse(raw: unknown, title: string, outcome: string): Reco
     const next = m.nextMove as Record<string, unknown>;
     if (typeof next.title !== 'string' || !next.title.trim()) return null;
     const move: PlannedMove = {
-      title: next.title.trim(),
+      title: polishCoachText(next.title.trim(), source),
       estimatedMinutes: typeof next.estimatedMinutes === 'number' && Number.isFinite(next.estimatedMinutes)
         ? next.estimatedMinutes : null,
-      whyThisMove: typeof next.whyThisMove === 'string' ? next.whyThisMove : null,
+      whyThisMove: typeof next.whyThisMove === 'string' ? polishCoachText(next.whyThisMove, source) : null,
       steps: Array.isArray(next.steps)
-        ? next.steps.filter((step): step is string => typeof step === 'string' && !!step.trim()).slice(0, 6)
+        ? next.steps.filter((step): step is string => typeof step === 'string' && !!step.trim())
+          .slice(0, 6).map((step) => polishCoachText(step, source)).filter(Boolean)
         : [],
     };
     milestones.push({
       ...m,
-      title: m.title.trim(),
-      description: typeof m.description === 'string' ? m.description : null,
+      title: polishCoachText(m.title.trim(), source),
+      description: typeof m.description === 'string' ? polishCoachText(m.description, source) : null,
       weight: typeof m.weight === 'number' && Number.isFinite(m.weight)
         ? Math.max(1, Math.min(100, Math.round(m.weight)))
         : Math.max(1, Math.round(100 / plan.milestones.length)),
@@ -163,7 +166,7 @@ function normalizeAIResponse(raw: unknown, title: string, outcome: string): Reco
     milestones,
     planStatus: isOngoing ? 'ongoing_path' : 'complete_path',
     firstMove: milestones[0].nextMove,
-    coachMessage: typeof plan.coachMessage === 'string' ? plan.coachMessage : null,
+    coachMessage: typeof plan.coachMessage === 'string' ? polishCoachText(plan.coachMessage, source) : null,
   };
 }
 
@@ -311,7 +314,8 @@ GOALDIN-REAL-MILESTONES-V1:
 - Before returning, ask: Could a person with the stated starting ability reasonably move through each milestone to the next, without a major unexplained leap? If not, add or revise the missing meaningful milestones.
 - Do not create extra milestones just to reach a number. Simple goals may require only one meaningful milestone.
 - Milestones are EARNED CAPABILITIES or tangible accomplishments, not week numbers, a checklist count or one session.
-- Every milestone description starts with "Reached when:" followed by a safe, observable achievement. Do not require literal absence of every symptom to acknowledge progress.
+- Every milestone description starts with "Reached when:" followed by a safe, observable achievement written to the person as "you" (never "the user" or "the person"). Do not require literal absence of every symptom to acknowledge progress.
+- Never invent an injury, diagnosis, body part, or medical condition that the person did not state. Do not rename their goal.
 - A multiweek goal should preserve realistic progression between its starting ability and final outcome. For Couch-to-5K, model gradual run/walk training and rest, not Week 1 followed by the final race.
 - The nextMove within each milestone is the FIRST practical session or decision inside it, NOT the entire milestone or a vague task to plan the week.
 - Goal creation should schedule only the person's chosen WHEN commitments. Subsequent routine sessions are prepared as previous sessions complete, without adding dates, reminders or new milestones on their behalf.
@@ -346,7 +350,7 @@ Return exactly this structure. The milestones array illustrates only ONE item; f
   "milestones": [
     {
       "title": "One meaningful milestone in the complete journey",
-      "description": "Reached when: the user has demonstrated a concrete, safe, observable achievement.",
+      "description": "Reached when: you have shown a concrete, safe, observable achievement.",
       "weight": 100,
       "targetDate": null,
       "nextMove": {
@@ -391,7 +395,10 @@ const plan = await dispatchAIRequest(
   userPrompt
 );
     
-    return normalizeAIResponse(plan, input.title, input.target);
+    return normalizeAIResponse(
+      plan, input.title, input.target,
+      [input.title, input.target, input.why, input.whenContext, input.schedule].filter(Boolean).join('\n'),
+    );
 
   } catch (error) {
     console.log("AI DEBUG: Error calling router, returning null for local fallback", error);
@@ -478,6 +485,12 @@ Return only JSON:
 Deno.serve(async (req) => {
   try {
     const body = await req.json();
+    const refusal = kindRefusalFor(JSON.stringify(body ?? {}));
+    if (refusal) {
+      return new Response(JSON.stringify(refusal), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    const allowance = await enforceCoachAllowance(req);
+    if (!allowance.ok) return allowanceResponse(allowance);
 
     const title = body?.title?.trim() || "";
     const outcome = body?.outcome?.trim() || "";

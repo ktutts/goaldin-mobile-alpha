@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
+import { invokeCoach } from '@/lib/coachGate';
 
 export type CoachDiscovery = {
   title: string; hook: string; whyYou: string; idea: string; explore: string; possibilities?: string[];
@@ -57,16 +58,14 @@ export async function requestDiscovery(id: string, context: DiscoveryContext, re
   const recentDiscoveries = history.map(item => item.title);
   let value: CoachDiscovery | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const { data, error } = await supabase.functions.invoke('goal-coach', {
-      body: {
-        mode: 'discovery', ...context, direction,
-        recentDiscoveries,
-        recentCategories: recentCategories.slice(-10),
-        avoidTopics: history.slice(-8).map(item => item.title),
-        freshExperience: refresh,
-      },
+    const data = await invokeCoach<{ error?: string; discovery?: CoachDiscovery }>('goal-coach', {
+      mode: 'discovery', ...context, direction,
+      recentDiscoveries,
+      recentCategories: recentCategories.slice(-10),
+      avoidTopics: history.slice(-8).map(item => item.title),
+      freshExperience: refresh,
     });
-    if (error || data?.error) throw new Error(data?.error || error?.message || 'Discovery is unavailable.');
+    if (data?.error) throw new Error(data.error || 'Discovery is unavailable.');
     const candidate = data?.discovery as CoachDiscovery | undefined;
     if (!candidate || typeof candidate.title !== 'string' || typeof candidate.idea !== 'string' || typeof candidate.explore !== 'string') {
       throw new Error('The Coach did not return a complete discovery.');
@@ -107,11 +106,11 @@ export type DiscoveryExperience = {
   resourceSearch: string; suggestedWin: string;
 };
 export async function prepareDiscoveryExperience(discovery: CoachDiscovery, blocker = ''): Promise<DiscoveryExperience> {
-  const { data, error } = await supabase.functions.invoke('goal-coach', {
-    body: { mode: 'discovery-experience', title: discovery.title, idea: discovery.idea,
-      category: discovery.category, blocker: blocker.slice(0, 300) },
+  const data = await invokeCoach<{ error?: string; experience?: DiscoveryExperience }>('goal-coach', {
+    mode: 'discovery-experience', title: discovery.title, idea: discovery.idea,
+    category: discovery.category, blocker: blocker.slice(0, 300),
   });
-  if (error || data?.error || !data?.experience) throw new Error(data?.error || error?.message || 'Coach could not prepare this experience.');
+  if (data?.error || !data?.experience) throw new Error(data?.error || 'Coach could not prepare this experience.');
   return data.experience as DiscoveryExperience;
 }
 
@@ -121,17 +120,15 @@ export async function askDiscoveryCoach(
   discovery: CoachDiscovery, experience: DiscoveryExperience, question: string,
   history: DiscoveryCoachTurn[] = [],
 ): Promise<{ answer: string; resourceSearch: string }> {
-  const { data, error } = await supabase.functions.invoke('goal-coach', {
-    body: {
-      mode: 'discovery-followup', title: discovery.title, idea: discovery.idea,
-      category: discovery.category, question: question.trim().slice(0, 700),
-      experience: { invitation: experience.invitation, tools: experience.tools, steps: experience.steps,
-        safetyNote: experience.safetyNote, resourceSearch: experience.resourceSearch },
-      history: history.slice(-5).map(({ question: q, answer }) => ({ question: q.slice(0, 500), answer: answer.slice(0, 1200) })),
-    },
+  const data = await invokeCoach<{ error?: string; reply?: { answer?: string; resourceSearch?: string } }>('goal-coach', {
+    mode: 'discovery-followup', title: discovery.title, idea: discovery.idea,
+    category: discovery.category, question: question.trim().slice(0, 700),
+    experience: { invitation: experience.invitation, tools: experience.tools, steps: experience.steps,
+      safetyNote: experience.safetyNote, resourceSearch: experience.resourceSearch },
+    history: history.slice(-5).map(({ question: q, answer }) => ({ question: q.slice(0, 500), answer: answer.slice(0, 1200) })),
   });
-  if (error || data?.error || typeof data?.reply?.answer !== 'string' || !data.reply.answer.trim()) {
-    throw new Error(data?.error || error?.message || 'Coach could not answer right now.');
+  if (data?.error || typeof data?.reply?.answer !== 'string' || !data.reply.answer.trim()) {
+    throw new Error(data?.error || 'Coach could not answer right now.');
   }
   return { answer: data.reply.answer, resourceSearch: typeof data.reply.resourceSearch === 'string' ? data.reply.resourceSearch : '' };
 }
