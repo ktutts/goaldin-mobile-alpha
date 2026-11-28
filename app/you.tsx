@@ -11,6 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deletePhotoFile, loadYouArt, savePhotoFile, saveYouArt, type YouArt } from '@/lib/privatePhotos';
 import { requestDiscovery, saveSelectedDiscovery, discoveryImageKind, type CoachDiscovery } from '@/lib/discoveryCoach';
+import { ownDisplayName, repairOwnPublicName, validateDisplayName } from '@/lib/profileName';
 
 const G = '#E8B93A', BG = '#050505', C = '#101010', T = '#F4F1E8', M = '#9C9A92', LINE = '#2A2A2A';
 const DEFAULT_TAGLINE = 'Today is full of opportunity. Stay Ready. Stay Goal\'D In.';
@@ -95,8 +96,9 @@ export default function You() {
       setUserId(user.id);
       setYouArt(await loadYouArt(user.id));
       setEmail(user.email || '');
+      void repairOwnPublicName(user).catch(() => {});
       setProfile({
-        name: String(meta.full_name || (user.email ? user.email.split('@')[0] : '')),
+        name: ownDisplayName(meta.full_name, user.email),
         tagline: String(meta.tagline || ''),
         about: String(meta.about || ''),
         interests: Array.isArray(meta.interests) ? meta.interests.map(String) : [],
@@ -201,11 +203,17 @@ export default function You() {
   async function saveProfile(next: Profile) {
     setSaving(true);
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const name = validateDisplayName(next.name, user?.email);
       const { error } = await supabase.auth.updateUser({
-        data: { full_name: next.name.trim(), tagline: next.tagline.trim(), about: next.about.trim(), interests: next.interests },
+        data: { full_name: name, tagline: next.tagline.trim(), about: next.about.trim(), interests: next.interests },
       });
       if (error) throw error;
-      setProfile({ ...next, name: next.name.trim(), tagline: next.tagline.trim(), about: next.about.trim() });
+      if (user) {
+        const profileUpdate = await supabase.from('profiles').update({ display_name: name }).eq('id', user.id);
+        if (profileUpdate.error && !/profiles/i.test(profileUpdate.error.message)) throw profileUpdate.error;
+      }
+      setProfile({ ...next, name, tagline: next.tagline.trim(), about: next.about.trim() });
       setEditing(null);
     } catch (e: any) {
       Alert.alert('Could not save', e?.message || 'Please try again.');
@@ -297,7 +305,7 @@ export default function You() {
   const activeCount = goals.filter(isActive).length;
   const streak = streakOf(wins);
   const latest = wins[0];
-  const initials = (profile.name || email || '?').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+  const initials = (profile.name || '?').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
   // V3: honest, locally curated discovery. Not AI-generated or web-verified.
   // We use current goals, finished goals, and interests; never invent outside events.
@@ -496,11 +504,11 @@ export default function You() {
               </View>
               <View style={s.pencil}><Ionicons name="camera-outline" size={14} color="#080808" /></View>
             </Pressable>
-            <View style={{ flex: 1, marginLeft: 18 }}>
-              <Text style={s.name} numberOfLines={2}>{profile.name || 'Your name'}</Text>
-              <Text style={s.stay}>STAY READY</Text>
+            <Pressable style={{ flex: 1, marginLeft: 18 }} accessibilityRole="button" accessibilityLabel="Edit your name" onPress={() => { setDraft(profile); setEditing('profile'); }}>
+              <Text style={s.name} numberOfLines={2}>{profile.name || 'Add your name'}</Text>
+              <Text style={s.stay}>{profile.name ? 'STAY READY' : 'TAP TO ADD THE NAME OTHERS SEE'}</Text>
               {!!profile.tagline && <Text style={s.tag} numberOfLines={1}>“{profile.tagline}”</Text>}
-            </View>
+            </Pressable>
           </View>
 
         </View>

@@ -60,6 +60,8 @@ import CircleAvatar from '@/components/CircleAvatar';
 import { useCircleUnreadCount } from '@/lib/circleNotifications';
 import { loadDiscovery, selectedDiscovery, saveSelectedDiscovery, requestDiscovery, discoveryImageKind, type CoachDiscovery } from '@/lib/discoveryCoach';
 import { dateKey, dayOfPlan, evaluatePlan, fmt12, mealCalories, normalizePlan } from '@/lib/smartPlan';
+import { ownDisplayName, repairOwnPublicName } from '@/lib/profileName';
+import DisplayNamePrompt from '@/components/DisplayNamePrompt';
 
 // TODAY is not a list of every goal. It shows only commitments that belong
 // to the current local day, plus user-chosen additions. No synthetic percent.
@@ -191,6 +193,19 @@ export default function Today() {
   const [dailyIdea,setDailyIdea] = useState<CoachDiscovery|null>(null);
   const [reduceMotion,setReduceMotion] = useState(true);
   const unreadCircle = useCircleUnreadCount();
+  const [needsName, setNeedsName] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user || cancelled) return;
+      const real = await repairOwnPublicName(user).catch(() => ownDisplayName(
+        typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '',
+        user.email,
+      ));
+      if (!cancelled) setNeedsName(!real);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   useEffect(()=>{
     let active=true;
     void AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(active)setReduceMotion(v);}).catch(()=>{});
@@ -2391,6 +2406,7 @@ const chooseCapacity = useCallback(
 </View>}
       </Modal>
 
+      <DisplayNamePrompt visible={needsName} onSaved={() => setNeedsName(false)} />
     </View>
   );
 }

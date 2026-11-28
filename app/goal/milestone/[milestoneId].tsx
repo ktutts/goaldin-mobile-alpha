@@ -45,6 +45,7 @@ import {
   cancelTimerNotifications,
 } from '../../../lib/smartTools/timerNotifications';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { pauseIfAlive, playIfAlive } from '@/lib/ownedAudioPlayer';
 import RhythmTool from '../../../components/RhythmTool';
 import InstrumentTuner from '../../../components/InstrumentTuner';
 import DrawerLayoutHelper from '../../../components/DrawerLayoutHelper';
@@ -325,7 +326,7 @@ const [scanningBle, setScanningBle] = useState(false);
   const playAudioClip = (player: CuePlayer) => {
     if (AppState.currentState !== 'active') return; // Remaining blocker: screen-locked audio needs native/service-backed playback and scheduling.
     player.volume = 1;
-    void player.seekTo(0).then(() => player.play()).catch(error => {
+    void player.seekTo(0).then(() => playIfAlive(player)).catch(error => {
       console.warn('GOALDIN audio cue failed:', error);
     });
   };
@@ -509,13 +510,13 @@ const [scanningBle, setScanningBle] = useState(false);
     }
     starterEndRef.current = null;
     setStarterSecondsLeft(null);
-    [cueStarter,cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(player=>player.pause());
+    [cueStarter,cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(player=>pauseIfAlive(player));
   };
   useEffect(() => () => {
     if (starterIntervalRef.current !== null) clearInterval(starterIntervalRef.current);
     starterIntervalRef.current = null;
     starterEndRef.current = null;
-    cueStarter.pause();
+    pauseIfAlive(cueStarter);
   }, []);
   // If the app is backgrounded during the starter, never silently begin
   // an activity after it returns to the foreground.
@@ -536,7 +537,7 @@ const [scanningBle, setScanningBle] = useState(false);
     if (voiceModeRef.current) {
       cueStarter.volume=1;
       void cueStarter.seekTo(0).then(()=>{
-        if (starterEndRef.current===startAt && voiceModeRef.current && AppState.currentState==='active') cueStarter.play();
+        if (starterEndRef.current===startAt && voiceModeRef.current && AppState.currentState==='active') playIfAlive(cueStarter);
       }).catch(error=>console.warn('Starter cue unavailable:',error));
     }
     starterIntervalRef.current = setInterval(() => {
@@ -713,7 +714,7 @@ const handledTimerEndRef = useRef<number | null>(null);
     setTimerVoice(next);
     void AsyncStorage.setItem('goaldin-timer-voice-v1',next?'on':'off').catch(()=>{});
     if (!next) {
-      [cueStarter,cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(player=>player.pause());
+      [cueStarter,cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(player=>pauseIfAlive(player));
     }
     // Honor the toggle for already-scheduled locked-screen notifications too.
     // Do not change the current stage's end time or activity record.
@@ -1954,7 +1955,7 @@ function advanceGuidedStage(stageEndAt: number): boolean {
 }
   function pauseTimer() {
    if (starterEndRef.current !== null) { cancelStarter(); return; }
-   [cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(p=>p.pause());
+   [cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(p=>pauseIfAlive(p));
    if (activitySession) {
   const completedSession = {
   ...activitySession,
@@ -1987,7 +1988,7 @@ setTimerDone(false);
   }
 function dismissTimer() {
   cancelStarter();
-  [cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(p=>p.pause());
+  [cueFive,cueFour,cueThree,cueTwo,cueOne].forEach(p=>pauseIfAlive(p));
   setGuidedTimerStages([]);
   setGuidedStageIndex(0);
   setEndAt(null);

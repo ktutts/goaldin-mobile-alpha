@@ -20,6 +20,8 @@
     "supabase/functions",
     "supabase/plus-access",
     "backups/**",
+    ".backups/**",
+    "**/*.bak",
     "tools/v46b-replacements/**"
   ]
 }

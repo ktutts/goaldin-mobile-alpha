@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as ExpoLinking from 'expo-linking'; // GOALDIN V37 CIRCLE PLUS
 import { supabase } from '@/lib/supabase';
+import { nameForNewProfile } from '@/lib/profileName';
 import SocialCircle from '@/components/SocialCircle';
 import CircleAvatar from '@/components/CircleAvatar';
 import CircleGatherings from '@/components/CircleGatherings';
@@ -253,7 +254,7 @@ export default function CircleScreen() {
       if (!profile.data) {
         const meta: any = user.user_metadata || {};
         const insert = await supabase.from('profiles').insert({
-          id: user.id, display_name: String(meta.full_name || user.email?.split('@')[0] || 'Member'),
+          id: user.id, display_name: nameForNewProfile(user),
           tagline: String(meta.tagline || ''), about: String(meta.about || ''),
           interests: Array.isArray(meta.interests) ? meta.interests : [],
         });

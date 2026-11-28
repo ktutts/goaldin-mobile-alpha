@@ -11,11 +11,13 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { saveDisplayName, validateDisplayName } from '@/lib/profileName';
 
 export default function Index() {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -59,19 +61,30 @@ export default function Index() {
       );
       return;
     }
+    let publicName = '';
+    try {
+      publicName = validateDisplayName(firstName, email);
+    } catch (error: any) {
+      Alert.alert('Create account', error?.message || 'Add a first name. Other people see this, not your email.');
+      return;
+    }
 
     setLoading(true);
 
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
+      options: { data: { full_name: publicName } },
     });
+    if (!error && data?.session) {
+      try { await saveDisplayName(publicName); } catch { /* metadata already has the name */ }
+    }
 
     setLoading(false);
 
     if (error) {
       Alert.alert('Could not create account', error.message);
-    } else if (!data.session) {
+    } else if (!data?.session) {
       Alert.alert(
         'Check your email',
         'Confirm your email address, then come back and sign in.'
@@ -98,6 +111,18 @@ export default function Index() {
       <Text style={s.copy}>
         Your goals, actions and wins stay synced to your account.
       </Text>
+
+      <TextInput
+        value={firstName}
+        onChangeText={setFirstName}
+        placeholder="First name (what other people see)"
+        placeholderTextColor="#666"
+        autoCapitalize="words"
+        autoCorrect={false}
+        maxLength={40}
+        accessibilityLabel="First name"
+        style={s.input}
+      />
 
       <TextInput
         value={email}
