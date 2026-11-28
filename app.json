@@ -3,6 +3,12 @@
                  "name":  "GOAL\u0027D IN",
                  "slug":  "ktutts",
                  "version":  "0.1.0",
+                 "runtimeVersion":  {
+                                        "policy":  "fingerprint"
+                                    },
+                 "updates":  {
+                                 "url":  "https://u.expo.dev/c83115ce-eee9-4a35-a849-9d9b6b9d3f8c"
+                             },
                  "orientation":  "portrait",
                  "scheme":  "goaldin",
                  "userInterfaceStyle":  "dark",

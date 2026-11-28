@@ -1,0 +1,99 @@
+name: Store builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which install to build
+        type: choice
+        options:
+          - all
+          - android
+          - ios
+        default: all
+        required: false
+      submit_to_store:
+        description: After the build, send Android to the Play internal track and iOS to TestFlight. Leave this off to build only.
+        type: boolean
+        default: false
+        required: false
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: production-store
+  cancel_in_progress: false
+
+jobs:
+  build_android:
+    name: Build Android for the store
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android' }}
+    type: build
+    environment: production
+    params:
+      platform: android
+      profile: production
+      message: Store build ${{ github.ref_name }}
+    hooks:
+      after_install_node_modules:
+        - name: Require Supabase public config
+          run: |
+            test -n "$EXPO_PUBLIC_SUPABASE_URL" || {
+              echo "Add EXPO_PUBLIC_SUPABASE_URL to the production environment in the Expo dashboard."
+              exit 1
+            }
+            test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" || {
+              echo "Add EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY to the production environment in the Expo dashboard."
+              exit 1
+            }
+
+  build_ios:
+    name: Build iOS for the store
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios' }}
+    type: build
+    environment: production
+    params:
+      platform: ios
+      profile: production
+      message: Store build ${{ github.ref_name }}
+    hooks:
+      after_install_node_modules:
+        - name: Require Supabase public config
+          run: |
+            test -n "$EXPO_PUBLIC_SUPABASE_URL" || {
+              echo "Add EXPO_PUBLIC_SUPABASE_URL to the production environment in the Expo dashboard."
+              exit 1
+            }
+            test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" || {
+              echo "Add EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY to the production environment in the Expo dashboard."
+              exit 1
+            }
+
+  approve_android_submit:
+    name: Send this Android build to the Play internal track?
+    needs: [build_android]
+    if: ${{ inputs.submit_to_store == true || inputs.submit_to_store == 'true' }}
+    type: require-approval
+
+  approve_ios_submit:
+    name: Send this iOS build to TestFlight?
+    needs: [build_ios]
+    if: ${{ inputs.submit_to_store == true || inputs.submit_to_store == 'true' }}
+    type: require-approval
+
+  submit_android:
+    name: Submit Android to the Play internal track
+    needs: [build_android, approve_android_submit]
+    type: submit
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: production
+
+  submit_ios:
+    name: Submit iOS to TestFlight
+    needs: [build_ios, approve_ios_submit]
+    type: submit
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
