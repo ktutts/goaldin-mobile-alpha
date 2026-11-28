@@ -8,6 +8,12 @@ import {
   chooseModelRole,
 } from "../shared/router.ts";
 import { withWorkoutGuidance, workoutContextForRequest } from "../shared/workout-guidance.ts";
+import {
+  keepUsersActivityName,
+  kneeWasStated,
+  polishCoachText,
+  userSource,
+} from "../shared/coachVoice.ts";
 type CoachGoalContext = {
   goalId?: string;
   statedGoal?: string | null;
@@ -352,8 +358,8 @@ function applyProgramGuardrails(program: ProgramProposal, request: ProgramReques
       phases[0] = {
         title: 'Check readiness for the next session',
         description: readiness === 'better'
-          ? 'Your knee feels better now. Choose the next appropriate step without assuming you must book a visit or that running is automatically safe. Reached when: the person has decided they can safely attempt an easy session or will defer it.'
-          : 'Your current knee comfort is uncertain or still troublesome. Resolve that question before planning a running session. Reached when: the person confirms an appropriate safe plan for training or chooses to postpone.',
+          ? 'Your knee feels better now. Choose the next appropriate step without assuming you must book a visit or that running is automatically safe. Reached when: you have decided you can safely attempt an easy session or will defer it.'
+          : 'Your current knee comfort is uncertain or still troublesome. Resolve that question before planning a running session. Reached when: you have chosen a safe plan for training or chosen to postpone.',
         moves: [{
           title: 'Decide the next safe step for training', minutes: null,
           steps: [
@@ -374,6 +380,7 @@ const PROGRAM_PROMPT = `You are the GOAL'D IN Coach, preparing an OPTIONAL, DRAF
 Respond with JSON only, with the exact shape below. Never include code fences.
 
 SAFETY: Never plan self-harm, harm to others, violence or serious wrongdoing. For harmful requests return {"title":"Cannot build this plan","summary":"I can help with a safe alternative and appropriate human support.","estimatedWeeks":null,"phases":[]}.
+CONTEXT: Follow the person's current request. Use only facts in the JSON: the goal, their message, and progress they actually wrote. Never invent people, achievements, completed progress, measurements, bookings, or an injury, diagnosis, or body part that is not written there. If kneeReadiness is absent, they did not report a knee. Write every sentence they will read as "you", never "the user" or "the person".
 If the user reports injury, pain, or health symptoms, do not prescribe treatment or encourage exercising through pain. Do not infer the CURRENT severity or persistence of symptoms from an old progress note. First use the structured kneeReadiness supplied by the user if present, then any CURRENT USER UPDATE; if uncertainty materially changes safe planning, make the FIRST Next Move one concrete readiness or clarification decision. Suggest medical assessment as appropriate for persistent, worsening, concerning symptoms or where the user requests it; do NOT assume everyone with past discomfort must attend an appointment before any activity. If kneeReadiness='better', a previous knee-pain note MUST NOT become a mandatory consultation milestone; offer a practical readiness decision and optional medical evaluation if symptoms persist or worsen. If kneeReadiness='still' or 'unsure', do not prescribe a running session as the immediate Next Move. Never tell someone to ignore pain, prescribe treatment, or claim medical clearance. Keep future running tasks explicitly conditional on the user's reported readiness and any needed professional guidance.
 
 Build a REAL, actionable, staged program to satisfy the USER'S REQUEST, not a motivational paragraph about what a plan could be. The user may ask for Couch to 5K, weekly social time, business launch, guitar practice, restoration, or any other reasonable domain.
@@ -610,7 +617,8 @@ Prefer OPEN_MOVE only when an actual relevant current Move is supplied; otherwis
         try { parsed = JSON.parse(parsed); } catch { parsed = { reply: parsed }; }
       }
       if (parsed?.reply && typeof parsed.reply === 'object') parsed = parsed.reply;
-      const reply = clean(parsed?.reply, 1000);
+      const checkinSource = userSource(conversation.latestUserMessage, conversation.earlierWrittenUpdate, note);
+      const reply = polishCoachText(clean(parsed?.reply, 1000), checkinSource) || 'I can stay with what you actually wrote.';
       if (!reply) {
         return new Response(JSON.stringify({ error: 'Coach could not prepare a response. Try again.' }),
           { status: 422, headers: { 'Content-Type': 'application/json' } });
@@ -625,8 +633,12 @@ Prefer OPEN_MOVE only when an actual relevant current Move is supplied; otherwis
           : { type: 'NONE', goalId: null };
       const draftSteps = (Array.isArray(parsed?.draftSteps) ? parsed.draftSteps : [])
         .slice(0, 4).map((step: unknown) => clean(step, 220)).filter(Boolean);
-      return new Response(JSON.stringify({ reply, suggestion: clean(parsed?.suggestion, 500),
-        draftSteps, action }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({
+        reply,
+        suggestion: polishCoachText(clean(parsed?.suggestion, 500), checkinSource),
+        draftSteps: draftSteps.map((step: string) => polishCoachText(step, checkinSource)).filter(Boolean),
+        action,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if ((input as any)?.mode === 'reflection-reply') {
       // This is a private, READ-ONLY coach response. The text is fetched from
@@ -1049,10 +1061,16 @@ Return ONLY JSON: {"guidance":"one or two concise helpful sentences", "suggested
           { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
       const isRunning = /\b(5\s?k|running|run my first|jog|couch.to.5k)\b/i.test(goalTitle);
-      const readiness = String(request.kneeReadiness ?? 'unsure');
       const progressEntries = Array.isArray(request.progressEntries) ? request.progressEntries.slice(0, 12) : [];
       const goalContext: CoachGoalContext | null = request.goalContext && typeof request.goalContext === 'object' ? request.goalContext : null;
-      const latestKnee = progressEntries.some((entry: any) => /\bknee\b/i.test(String(entry.content ?? '')));
+      const quickSource = userSource(
+        goalTitle, userMessage, String(request.lastMilestone ?? ''),
+        progressEntries.map((entry: any) => String(entry?.content ?? '')),
+      );
+      // Absent readiness is not a knee. Defaulting it to "unsure" made the model invent an injury.
+      const kneeConcern = kneeWasStated(quickSource);
+      const readiness = kneeConcern && typeof request.kneeReadiness === 'string' ? String(request.kneeReadiness) : null;
+      const latestKnee = kneeConcern && progressEntries.some((entry: any) => /\bknee\b/i.test(String(entry.content ?? '')));
       // A recorded knee concern means we should never automatically prescribe
       // faster/harder running. The person may approve a comfortable alternative.
       let proposal: any;
@@ -1085,10 +1103,12 @@ Return ONLY JSON: {"guidance":"one or two concise helpful sentences", "suggested
         const raw = await dispatchAIRequest(
           chooseModelRole('COACHING'),
           `You are the GOAL'D IN just-in-time Coach. The person wants ONE achievable action RIGHT NOW, not a 3-week plan. Their goal can be anything, and they have chosen ${activityMinutes} minutes for the MAIN activity. Return ONLY a JSON object:
-          {"milestoneTitle":"the existing meaningful goal stage or ongoing direction (NOT today's ordinary activity)", "milestonePurpose":"one short sentence clarifying the direction; never imply it was achieved", "move":{"title":"a specific task", "minutes":null, "steps":["1-4 clear steps"]}, "note":"brief practical guidance", "activityMinutes":${activityMinutes}, "totalMinutes":null}.
-          A completed one-off action may be the ENTIRE finite goal, and ordinary daily practices should be Path Stones after real completion—not new milestone achievements. This older client calls the grouping field milestoneTitle; preserve the field for compatibility, but avoid inventing a celebratory milestone or a finish line for ongoing practices. Respect goalContext as saved GOAL IT choices: experienced runners improving a 5K time need appropriate performance work, not beginner Couch-to-5K or a finish-only goal; never invent target times. Never provide assistance toward self-harm, harming others, dangerous wrongdoing, or injury. Do not invent a long program, unsupported facts, a scheduled day, timer/GPS/BLE connection, or completed progress. Do not change a calendar, send a notification, or share anything. Do not enable dangerous activity; if the user's recent health concern makes the request unsafe or unclear, suggest a safer meaningful alternative. Only claim a timed workout total if stage durations unambiguously add up. If this is a running goal with an old knee blocker, do not require a consultation solely because the old note exists, but never recommend running through current pain.`,
+          {"milestoneTitle":"the existing meaningful goal stage or ongoing direction (NOT today's ordinary activity)", "milestonePurpose":"one short sentence clarifying the direction; never imply it was achieved", "move":{"title":"the person's own activity name when they named one, otherwise a specific task", "minutes":null, "steps":["1-4 clear steps"]}, "note":"brief practical guidance", "activityMinutes":${activityMinutes}, "totalMinutes":null}.
+          Use ONLY context in the JSON. Never invent people, achievements, completed progress, measurements, or an injury, pain, diagnosis, or body part that is not written there. If they named the activity, keep that name as move.title. Write to them as "you", never "the user". ${kneeConcern ? 'A knee concern is present in the JSON. Do not recommend running through current pain, and do not require a medical visit solely because an old note exists.' : 'Do not mention a knee or any other condition they did not write.'}
+          A completed one-off action may be the ENTIRE finite goal, and ordinary daily practices should be Path Stones after real completion—not new milestone achievements. This older client calls the grouping field milestoneTitle; preserve the field for compatibility, but avoid inventing a celebratory milestone or a finish line for ongoing practices. Respect goalContext as saved GOAL IT choices: experienced runners improving a 5K time need appropriate performance work, not beginner Couch-to-5K or a finish-only goal; never invent target times. Never provide assistance toward self-harm, harming others, dangerous wrongdoing, or injury. Do not invent a long program, unsupported facts, a scheduled day, timer/GPS/BLE connection, or completed progress. Do not change a calendar, send a notification, or share anything. Only claim a timed workout total if stage durations unambiguously add up.`,
           JSON.stringify({goalTitle, goalContext, userMessage, activityMinutes,
-            kneeReadiness: readiness, lastMilestone: request.lastMilestone ?? '',
+            ...(readiness ? { kneeReadiness: readiness } : {}),
+            lastMilestone: request.lastMilestone ?? '',
             previousActions: request.previousActions ?? [], progressEntries}),
         );
         proposal = raw as any;
@@ -1100,17 +1120,23 @@ Return ONLY JSON: {"guidance":"one or two concise helpful sentences", "suggested
         return new Response(JSON.stringify({ error: 'Could not create a specific quick action. Please try again.' }),
           { status: 422, headers: { 'Content-Type': 'application/json' } });
       }
+      const moveTitle = keepUsersActivityName(
+        polishCoachText(String(proposal.move.title).trim(), quickSource),
+        userMessage,
+      ).slice(0, 220);
+      const steps = (proposal.move.steps as string[])
+        .map((step: string) => polishCoachText(step.trim(), quickSource))
+        .filter(Boolean).slice(0, 5);
       const cleaned = {
-        milestoneTitle: String(proposal.milestoneTitle).trim().slice(0, 160),
-        milestonePurpose: String(proposal.milestonePurpose ?? '').trim().slice(0, 400),
+        milestoneTitle: polishCoachText(String(proposal.milestoneTitle).trim(), quickSource).slice(0, 160),
+        milestonePurpose: polishCoachText(String(proposal.milestonePurpose ?? '').trim(), quickSource).slice(0, 400),
         move: {
-          title: String(proposal.move.title).trim().slice(0, 220),
+          title: moveTitle || keepUsersActivityName(userMessage, userMessage).slice(0, 220) || 'One comfortable session',
           minutes: Number.isFinite(Number(proposal.move.minutes)) && Number(proposal.move.minutes) > 0
             ? Math.round(Number(proposal.move.minutes)) : null,
-          steps: (proposal.move.steps as string[]).map((step: string) => step.trim())
-            .filter(Boolean).slice(0, 5),
+          steps: steps.length ? steps : [`Do ${moveTitle || 'this'} at a comfortable pace.`],
         },
-        note: String(proposal.note ?? '').trim().slice(0, 550),
+        note: polishCoachText(String(proposal.note ?? '').trim(), quickSource).slice(0, 550),
         activityMinutes,
         totalMinutes: Number.isFinite(Number(proposal.totalMinutes)) && Number(proposal.totalMinutes) > 0
           ? Math.round(Number(proposal.totalMinutes)) : null,
@@ -1213,7 +1239,10 @@ If the milestone has NOT clearly been achieved, propose ONE new, specific Curren
           goalTitle: request.goalTitle,
           goalContext: goalContext ?? null,
           goalKind: request.goalKind ?? null,
-          kneeReadiness: request.kneeReadiness ?? null,
+          ...(typeof request.kneeReadiness === 'string' && kneeWasStated(userSource(
+            request.goalTitle, request.userMessage,
+            (request.progressEntries ?? []).map((entry) => entry?.content ?? ''),
+          )) ? { kneeReadiness: request.kneeReadiness } : {}),
           currentMilestone: request.currentMilestone ?? null,
           existingMilestones: request.existingMilestones ?? request.milestones ?? [],
           scheduleSummary: request.scheduleSummary ?? 'Not provided',
@@ -1244,7 +1273,10 @@ If the milestone has NOT clearly been achieved, propose ONE new, specific Curren
               nutritionContext, nutritionRules: NUTRITION_RULES,
               publicEvidence: sources,
               issues: programQualityIssues(program, request.goalKind, request.goalTitle, request.kneeReadiness, goalContext),
-              kneeReadiness: request.kneeReadiness ?? null,
+              ...(typeof request.kneeReadiness === 'string' && kneeWasStated(userSource(
+                request.goalTitle, request.userMessage,
+                (request.progressEntries ?? []).map((entry) => entry?.content ?? ''),
+              )) ? { kneeReadiness: request.kneeReadiness } : {}),
               previousDraft: program,
             }),
           );
@@ -1266,6 +1298,25 @@ If the milestone has NOT clearly been achieved, propose ONE new, specific Curren
         return new Response(JSON.stringify({ error: 'The Coach could not create a usable program. Please try again.' }),
           { status: 422, headers: { 'Content-Type': 'application/json' } });
       }
+      const programSource = userSource(
+        request.goalTitle, request.userMessage, request.currentMilestone,
+        (request.progressEntries ?? []).map((entry) => entry?.content ?? ''),
+      );
+      program = {
+        ...program,
+        title: polishCoachText(program.title, programSource),
+        summary: polishCoachText(program.summary, programSource),
+        phases: program.phases.map((phase) => ({
+          ...phase,
+          title: polishCoachText(phase.title, programSource),
+          description: polishCoachText(phase.description, programSource),
+          moves: phase.moves.map((move) => ({
+            ...move,
+            title: polishCoachText(move.title, programSource),
+            steps: move.steps.map((step) => polishCoachText(step, programSource)).filter(Boolean),
+          })),
+        })),
+      };
       return new Response(JSON.stringify({ program }), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       });
@@ -1273,6 +1324,7 @@ If the milestone has NOT clearly been achieved, propose ONE new, specific Curren
 
     const systemPrompt = `
 You are the GOAL'D IN Coach.
+CONTEXT THAT EXISTS: Follow the person's current request. Use only the goal, their message, and progress or facts that are actually in the request. Never invent people, achievements, completed progress, measurements, bookings, or a body part, injury, or diagnosis they did not write. If kneeReadiness is absent, they did not report a knee concern. Write to them as "you".
 V19 COACH CONTINUITY + V20 CONTEXT ACROSS THE JOURNEY: Honor goalContext.supportTone in Current Moves and recognition: quiet for sensitive owner-stated arrangements, practical for checklists, encouraging for achievement-oriented work. No automatic sharing or rewards; the user's latest explicit preference takes priority. Distinguish suggested steps, user-checked steps, an explicitly completed Move, a confirmed milestone, and an achieved outcome. Never imply one is another. When goalContext.pathStyle is checklist, respond as a practical helper: use the recorded current tasks, suggest an adjustment or resource only when useful, and do not transform the goal into multiple fake milestones. For sensitive responsibilities such as planning a loved one's funeral, avoid exaggerated praise, forced motivation, gamified rewards, or assuming traditions and feelings. A family member may help only through explicitly selected sharing. An ongoing practice remains open without an artificial finish line.
 PERSONAL GOAL INTENT: When goalContext appears, it is the person's saved GOAL IT choices and MUST inform coaching. An experienced runner who selected improve_time is working toward a faster 5K time, not beginner Couch-to-5K. Don't invent targets or assume a race. Apply relevant saved experience, outcome, schedule and user-confirmed progress. The latest explicit user update may correct outdated context. Never execute or save suggestions without approval.
 SAFETY
@@ -1892,6 +1944,26 @@ const coachResponse = await dispatchAIRequest(
   systemPrompt,
   userPrompt
 ) as CoachResponse;
+const coachSource = userSource(
+  input?.goalTitle, input?.nextMoveTitle, input?.userMessage,
+  (input?.progressEntries ?? []).map((entry) => entry?.content ?? ''),
+);
+if (coachResponse && typeof coachResponse === 'object') {
+  if (typeof coachResponse.message === 'string') {
+    coachResponse.message = polishCoachText(coachResponse.message, coachSource);
+  }
+  if (coachResponse.proposedMove) {
+    coachResponse.proposedMove.title = keepUsersActivityName(
+      polishCoachText(String(coachResponse.proposedMove.title ?? ''), coachSource),
+      input?.userMessage, input?.nextMoveTitle,
+    );
+    coachResponse.proposedMove.steps = (coachResponse.proposedMove.steps ?? [])
+      .map((step) => polishCoachText(String(step), coachSource)).filter(Boolean);
+  }
+  if (coachResponse.recordedProgress && typeof coachResponse.recordedProgress.content === 'string') {
+    coachResponse.recordedProgress.content = polishCoachText(coachResponse.recordedProgress.content, coachSource);
+  }
+}
 return new Response(
   JSON.stringify(coachResponse),
   {

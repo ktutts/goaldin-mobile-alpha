@@ -1,4 +1,5 @@
 import { workoutCoachCatalog } from "../packages/zoned-in-engine/core/workoutCatalog";
+import { keepUsersActivityName, polishCoachText, userSource } from "@/lib/coachCopy";
 import { supabase } from "@/lib/supabase";
 import { chooseGoalSupportTone } from "@/lib/goalSupport";
 import type { GoalSupportTone } from "@/lib/goalSupport";
@@ -152,6 +153,18 @@ completedSteps?: string[];
       console.log("GOAL'D IN Coach unavailable.", error);
       return null;
     }
+    const source = userSource(
+      input.goalTitle, input.nextMoveTitle, input.userMessage,
+      ...(input.progressEntries ?? []).map((entry) => entry.content),
+    );
+    if (typeof data.message === 'string') data.message = polishCoachText(data.message, source);
+    if (data.proposedMove && typeof data.proposedMove.title === 'string' && Array.isArray(data.proposedMove.steps)) {
+      data.proposedMove = {
+        ...data.proposedMove,
+        title: keepUsersActivityName(polishCoachText(data.proposedMove.title, source), input.userMessage, input.nextMoveTitle),
+        steps: data.proposedMove.steps.map((step: string) => polishCoachText(step, source)).filter(Boolean),
+      };
+    }
 
     return data as GoalCoachResponse;
   } catch (error) {
@@ -260,6 +273,16 @@ export async function getQuickMoveProposal(input: {
       !proposal.milestoneTitle.trim() || typeof proposal.move?.title !== 'string' ||
       !proposal.move.title.trim() || !Array.isArray(proposal.move?.steps) ||
       !proposal.move.steps.every((item: unknown) => typeof item === 'string')) return null;
+    const source = userSource(
+      input.goalTitle, input.userMessage, input.lastMilestone,
+      ...(input.progressEntries ?? []).map((entry) => entry.content),
+    );
+    proposal.milestoneTitle = polishCoachText(proposal.milestoneTitle, source);
+    proposal.milestonePurpose = polishCoachText(String(proposal.milestonePurpose ?? ''), source);
+    proposal.move.title = keepUsersActivityName(polishCoachText(proposal.move.title, source), input.userMessage);
+    proposal.move.steps = proposal.move.steps.map((step: string) => polishCoachText(step, source)).filter(Boolean);
+    proposal.note = polishCoachText(String(proposal.note ?? ''), source);
+    if (!proposal.move.steps.length) proposal.move.steps = [`Do ${proposal.move.title} at a comfortable pace.`];
     return proposal as QuickMoveProposal;
   } catch (error) {
     console.warn('Quick move failed:', error);

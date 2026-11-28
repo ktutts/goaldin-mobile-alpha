@@ -6,6 +6,7 @@ import {
   chooseModelRole,
 } from "../shared/router.ts";
 import { withWorkoutGuidance, planWorkoutContext } from "../shared/workout-guidance.ts";
+import { polishCoachText, userSource } from "../shared/coachVoice.ts";
 
 const dispatchAIRequest: typeof dispatchBaseAIRequest = (role,system,user)=>dispatchBaseAIRequest(role,`${INTENT_POLICY}\n${system}`,user);
 
@@ -347,6 +348,7 @@ For ongoing goals, make the first action achievable while
 keeping the larger Path open to continued growth and change.
 For ongoing goals, build repeatable actions that serve
 the user's WHY without inventing a final completion date. An ordinary family dinner or daily practice is a possible Path Stone after it actually happens; reserve a milestone for a significant, confirmed outcome, and never force an ultimate summit.
+Never invent people, achievements, completed progress, or an injury, diagnosis, or body part the person did not state. Write "Reached when:" in the second person ("you"), never "the user" or "the person".
 
 For goals with uncertain timelines, recommend a realistic
 starting approach that can adapt as the user learns more.
@@ -427,7 +429,7 @@ Return exactly this structure. The milestones array illustrates only ONE item; f
   "milestones": [
     {
       "title": "One meaningful milestone in the complete journey",
-      "description": "Reached when: the user has demonstrated a concrete, safe, observable achievement.",
+      "description": "Reached when: you have shown a concrete, safe, observable achievement.",
       "weight": 100,
       "targetDate": null,
       "nextMove": {
@@ -472,7 +474,18 @@ const plan = await dispatchAIRequest(
   userPrompt
 );
     
-    return normalizeAIResponse(plan, input.title, input.target, input.intent);
+    const normalized = normalizeAIResponse(plan, input.title, input.target, input.intent);
+    if (!normalized) return null;
+    const planSource = userSource(input.title, input.target, input.why, input.whenContext, input.schedule);
+    const polishValue = (value: unknown): unknown => {
+      if (typeof value === 'string') return polishCoachText(value, planSource);
+      if (Array.isArray(value)) return value.map(polishValue);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, polishValue(item)]));
+      }
+      return value;
+    };
+    return polishValue(normalized) as Record<string, unknown>;
 
   } catch (error) {
     console.log("AI DEBUG: Error calling router, returning null for local fallback", error);
