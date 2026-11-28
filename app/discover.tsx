@@ -8,6 +8,9 @@ import { supabase } from '@/lib/supabase';
 import { requestDiscovery, selectedDiscovery, discoveryImageKind, prepareDiscoveryExperience, askDiscoveryCoach, type DiscoveryCoachTurn, type DiscoveryExperience, type CoachDiscovery } from '@/lib/discoveryCoach';
 
 import { createDiscoveryGoal } from '@/lib/discoveryGoal';
+import { coachNoticeFromError } from '@/lib/coachGate';
+import { speakToYou } from '@/lib/coachCopy';
+import CoachNotice from '@/components/CoachNotice';
 const GOLD = '#E8B93A';
 const categories = [
   { key: 'BUILD', subtitle: 'Make or improve something', title: 'Build something worth keeping', detail: 'Consider a small improvement, a creative project, or sharing a skill you already know. What would make the result meaningful to you?' },
@@ -27,6 +30,15 @@ export default function Discover() {
   const [aiDiscovery, setAiDiscovery] = useState<CoachDiscovery | null>(null);
   const [coachBusy, setCoachBusy] = useState(false);
   const [coachError, setCoachError] = useState('');
+  const [coachNotice, setCoachNotice] = useState<{ title: string; body: string } | null>(null);
+  const showCoachNotice = (error: unknown) => {
+    const notice = coachNoticeFromError(error);
+    if (!notice) return false;
+    setCoachNotice(notice);
+    setCoachError('');
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: true }));
+    return true;
+  };
   const [experience, setExperience] = useState<DiscoveryExperience | null>(null);
   const [experienceBusy, setExperienceBusy] = useState(false);
   const [goalBusy, setGoalBusy] = useState(false);
@@ -48,7 +60,7 @@ export default function Discover() {
       const idea = aiDiscovery || { title, idea: detail, category: selected || 'LEARN' } as CoachDiscovery;
       const prepared = await prepareDiscoveryExperience(idea);
       setCoachTurns([]); setExperience(prepared); setWinDraft(''); setWinPhoto(null); setWinSaved(false);
-    } catch (e: any) { setCoachError(e?.message || 'Try again.'); }
+    } catch (e: any) { if (!showCoachNotice(e)) setCoachError(e?.message || 'Try again.'); }
     finally { setExperienceBusy(false); }
   }
   async function askCoach() {
@@ -61,7 +73,7 @@ export default function Discover() {
       setCoachTurns((previous) => [...previous, { question, ...reply }].slice(-8));
       setCoachQuestion(''); setAskCount((count) => count + 1);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch (e: any) { setCoachError(e?.message || 'Coach is unavailable. Try again.'); }
+    } catch (e: any) { if (!showCoachNotice(e)) setCoachError(e?.message || 'Coach is unavailable. Try again.'); }
     finally { askLock.current = false; setAskingCoach(false); }
   }
   async function makeGoal() {
@@ -159,7 +171,7 @@ export default function Discover() {
         interests: Array.isArray(user.user_metadata?.interests) ? user.user_metadata.interests.map(String) : [],
       }, true);
       setAiDiscovery(discovery);
-    } catch (error: any) { setCoachError(error?.message || 'Discovery is unavailable. Try again.'); }
+    } catch (error: any) { if (!showCoachNotice(error)) setCoachError(error?.message || 'Discovery is unavailable. Try again.'); }
     finally { setCoachBusy(false); }
   }
   const [selected, setSelected] = useState<string | null>(null);
@@ -177,7 +189,8 @@ export default function Discover() {
   return (
     <View style={s.page}>
       <ScrollView ref={scrollRef} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always" keyboardDismissMode="on-drag">
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.back}><Ionicons name="arrow-back" color={GOLD} size={20}/><Text style={s.backText}>BACK</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back}><Ionicons name="arrow-back" color={GOLD} size={20}/><Text style={s.backText}>BACK</Text></Pressable>
+        {coachNotice ? <CoachNotice title={coachNotice.title} body={coachNotice.body} onDismiss={() => setCoachNotice(null)} /> : null}
         <Text style={s.brand}>GOAL'D IN  /  DISCOVER</Text>
         <Text style={s.headline}>DISCOVER WHAT'S <Text style={{ color: GOLD }}>POSSIBLE.</Text></Text>
         <ImageBackground source={photoSource} resizeMode="cover" style={s.hero} imageStyle={s.heroImage}>
@@ -216,8 +229,8 @@ export default function Discover() {
             <Text style={s.detail}>{experience.invitation}</Text>
             {experience.tools.length > 0 && <><Text style={s.section}>WHAT YOU NEED</Text>{experience.tools.map((tool, i) => <Text style={s.detail} key={i}>• {tool}</Text>)}</>}
             <Text style={s.section}>HOW TO START</Text>
-            {experience.steps.map((step, i) => <Text style={[s.detail, { marginTop: 9 }]} key={i}>{i + 1}. {step}</Text>)}
-            {!!experience.safetyNote && <><Text style={s.section}>KEEP IN MIND</Text><Text style={s.detail}>{experience.safetyNote}</Text></>}
+            {experience.steps.map((step, i) => <Text style={[s.detail, { marginTop: 9 }]} key={i}>{i + 1}. {speakToYou(step)}</Text>)}
+            {!!experience.safetyNote && <><Text style={s.section}>KEEP IN MIND</Text><Text style={s.detail}>{speakToYou(experience.safetyNote)}</Text></>}
             {!!experience.resourceSearch && <><Text style={s.section}>EXPLORE A RESOURCE</Text><Text style={s.detail}>Search for: {experience.resourceSearch}</Text>
               <Pressable style={s.resourceButton} onPress={() => void openResource(experience.resourceSearch)}><Text style={s.resourceText}>FIND VIDEOS ↗</Text></Pressable>
               <Pressable style={s.resourceButton} onPress={() => void openResource(experience.resourceSearch, true)}><Text style={s.resourceText}>SEE EXAMPLES ↗</Text></Pressable>
@@ -235,7 +248,7 @@ export default function Discover() {
             <TextInput value={coachQuestion} onChangeText={setCoachQuestion} multiline
               placeholder="What would you like to know or do next?" placeholderTextColor="#85817A"
               style={{ color: '#FFF', borderColor: '#5B4A27', borderWidth: 1, borderRadius: 10, padding: 12, marginTop: 12, minHeight: 56 }} />
-            <Pressable onPress={() => void askCoach()} disabled={askingCoach || !coachQuestion.trim()} style={s.secondary}>
+            <Pressable testID="coach-button" accessibilityRole="button" accessibilityLabel="Ask the Coach" onPress={() => void askCoach()} disabled={askingCoach || !coachQuestion.trim()} style={s.secondary}>
               <Text style={s.secondaryText}>{askingCoach ? 'COACH IS THINKING...' : 'ASK →'}</Text>
             </Pressable>
             <Text style={s.section}>RECORD A REAL WIN</Text>

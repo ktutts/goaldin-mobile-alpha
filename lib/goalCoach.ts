@@ -1,4 +1,5 @@
-import { supabase } from "@/lib/supabase";
+import { speakToYou } from "@/lib/coachCopy";
+import { CoachLimitError, CoachRefusalError, invokeCoach } from "@/lib/coachGate";
 
 export type GoalCoachResponse = {
   message: string;
@@ -50,17 +51,19 @@ completedSteps?: string[];
   userMessage: string;
 }): Promise<GoalCoachResponse | null> {
   try {
-    const { data, error } = await supabase.functions.invoke("goal-coach", {
-      body: input,
-    });
-
-    if (error || !data) {
-      console.log("GOAL'D IN Coach unavailable.", error);
-      return null;
+    const data = await invokeCoach<GoalCoachResponse>("goal-coach", input);
+    if (!data?.message) return null;
+    data.message = speakToYou(data.message);
+    if (data.proposedMove) {
+      data.proposedMove = {
+        ...data.proposedMove,
+        title: speakToYou(data.proposedMove.title),
+        steps: data.proposedMove.steps.map((step) => speakToYou(step)),
+      };
     }
-
-    return data as GoalCoachResponse;
+    return data;
   } catch (error) {
+    if (error instanceof CoachLimitError || error instanceof CoachRefusalError) throw error;
     console.log("GOAL'D IN Coach failed.", error);
     return null;
   }
@@ -105,11 +108,9 @@ export async function getGoalProgramProposal(input: {
   progressEntries?: Array<{ entry_type: string; content: string; created_at?: string }>;
 }): Promise<GoalProgram | null> {
   try {
-    const { data, error } = await supabase.functions.invoke('goal-coach', {
-      body: { mode: 'program-plan', ...input },
-    });
-    if (error || !data || data.error) {
-      console.warn('Could not request a goal program:', error ?? data?.error);
+    const data = await invokeCoach<{ error?: string; program?: GoalProgram }>('goal-coach', { mode: 'program-plan', ...input });
+    if (!data || data.error) {
+      console.warn('Could not request a goal program:', data?.error);
       return null;
     }
     const plan = data.program;
@@ -120,6 +121,7 @@ export async function getGoalProgramProposal(input: {
           typeof move.title === 'string' && Array.isArray(move.steps)))) return null;
     return plan as GoalProgram;
   } catch (error) {
+    if (error instanceof CoachLimitError || error instanceof CoachRefusalError) throw error;
     console.warn('Goal program request failed:', error);
     return null;
   }
@@ -146,11 +148,9 @@ export async function getQuickMoveProposal(input: {
   progressEntries?: Array<{ entry_type: string; content: string; created_at?: string }>;
 }): Promise<QuickMoveProposal | null> {
   try {
-    const { data, error } = await supabase.functions.invoke('goal-coach', {
-      body: { mode: 'quick-move', ...input },
-    });
-    if (error || data?.error) {
-      console.warn('Quick move unavailable:', error ?? data?.error);
+    const data = await invokeCoach<{ error?: string; proposal?: QuickMoveProposal }>('goal-coach', { mode: 'quick-move', ...input });
+    if (data?.error) {
+      console.warn('Quick move unavailable:', data.error);
       return null;
     }
     const proposal = data?.proposal;
@@ -160,6 +160,7 @@ export async function getQuickMoveProposal(input: {
       !proposal.move.steps.every((item: unknown) => typeof item === 'string')) return null;
     return proposal as QuickMoveProposal;
   } catch (error) {
+    if (error instanceof CoachLimitError || error instanceof CoachRefusalError) throw error;
     console.warn('Quick move failed:', error);
     return null;
   }

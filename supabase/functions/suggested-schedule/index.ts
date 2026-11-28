@@ -4,6 +4,7 @@ import {
   dispatchAIRequest,
   chooseModelRole,
 } from "../shared/router";
+import { allowanceResponse, enforceCoachAllowance } from "../shared/coachLimit.ts";
 
 type ScheduleRequest = {
   goalTitle: string;
@@ -14,6 +15,8 @@ type ScheduleRequest = {
 Deno.serve(async (req) => {
   try {
     const input: ScheduleRequest = await req.json();
+    const allowance = await enforceCoachAllowance(req);
+    if (!allowance.ok) return allowanceResponse(allowance);
 
     const systemPrompt = `
 You are the GOAL'D IN scheduling coach.

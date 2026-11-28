@@ -29,6 +29,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { prepareWorkout } from '@/lib/workoutPreparation';
 import { prepareNextMoveLaunch } from '@/lib/workoutLaunch';
+import { ownDisplayName, repairOwnPublicName } from '@/lib/profileName';
+import DisplayNamePrompt from '@/components/DisplayNamePrompt';
 
 // TODAY is not a list of every goal. It shows only commitments that belong
 // to the current local day, plus user-chosen additions. No synthetic percent.
@@ -93,6 +95,19 @@ export default function Today() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsName, setNeedsName] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user || cancelled) return;
+      const real = await repairOwnPublicName(user).catch(() => ownDisplayName(
+        typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '',
+        user.email,
+      ));
+      if (!cancelled) setNeedsName(!real);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const loadCapacity = useCallback(async () => {
     const current = await getCapacityForDate();
     setCapacity(current);
@@ -375,8 +390,9 @@ const chooseCapacity = useCallback(
           </View>
 
           <Pressable
+            testID="account-profile"
             accessibilityRole="button"
-            accessibilityLabel="YOU, open your profile"
+            accessibilityLabel="Account and profile"
             style={({ pressed }) => [
               s.profileButton,
               pressed && s.pressed,
@@ -394,11 +410,12 @@ const chooseCapacity = useCallback(
         <Text style={s.greeting}>{greeting} · {weekdayName}</Text>
         <Text style={s.hero}>What matters{'\n'}<Text style={s.heroGold}>today?</Text></Text>
         <View style={n.paceRow}>
-          <Pressable style={n.pacePill} onPress={showCapacityPrompt}>
+          <Pressable testID="open-check-in" accessibilityRole="button" accessibilityLabel="Open today's check-in" style={n.pacePill} onPress={showCapacityPrompt}>
             <Text style={n.paceText}>{capacity ? `TODAY · ${capacityLabels[capacity.level]}` : 'CHOOSE TODAY’S PACE'}</Text>
             <Ionicons name="chevron-down" size={13} color={GOLD_BRIGHT} />
           </Pressable>
           <Pressable
+            testID="goal-it"
             accessibilityRole="button"
             accessibilityLabel="GOAL IT, create a new goal"
             style={({ pressed }) => [n.compactGoalIt, pressed && s.pressed]}
@@ -485,7 +502,7 @@ const chooseCapacity = useCallback(
         ) : null}
 
         <View style={n.secondarySection}>
-          <Pressable style={n.disclosure} onPress={() => setShowOtherGoals((open) => !open)}>
+          <Pressable testID="my-goals" accessibilityRole="button" accessibilityLabel="My goals" style={n.disclosure} onPress={() => setShowOtherGoals((open) => !open)}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
               <Ionicons name="albums-outline" size={20} color={GOLD_BRIGHT} />
               <Text style={n.disclosureLabel}>YOUR GOALS · {otherGoals.length}</Text>
@@ -684,6 +701,9 @@ const chooseCapacity = useCallback(
     </Text>
 
     <Pressable
+      testID="check-in-high"
+      accessibilityRole="button"
+      accessibilityLabel="Check in, push"
       style={({ pressed }) => [
         s.capacityChoice,
         pressed && s.capacityChoicePressed,
@@ -705,6 +725,9 @@ const chooseCapacity = useCallback(
     </Pressable>
 
     <Pressable
+      testID="check-in-medium"
+      accessibilityRole="button"
+      accessibilityLabel="Check in, steady"
       style={({ pressed }) => [
         s.capacityChoice,
         pressed && s.capacityChoicePressed,
@@ -726,6 +749,9 @@ const chooseCapacity = useCallback(
     </Pressable>
 
     <Pressable
+      testID="check-in-low"
+      accessibilityRole="button"
+      accessibilityLabel="Check in, light"
       style={({ pressed }) => [
         s.capacityChoice,
         pressed && s.capacityChoicePressed,
@@ -756,6 +782,7 @@ const chooseCapacity = useCallback(
 </View>}
       </Modal>
 
+      <DisplayNamePrompt visible={needsName} onSaved={() => setNeedsName(false)} />
     </View>
   );
 }
