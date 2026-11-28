@@ -24,7 +24,7 @@
     "qa": {
       "distribution": "internal",
       "autoIncrement": true,
-      "environment": "qa",
+      "environment": "preview",
       "android": {
         "buildType": "apk"
       },
