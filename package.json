@@ -4,6 +4,7 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "eas-build-pre-install": "node scripts/qa-guard.js",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
