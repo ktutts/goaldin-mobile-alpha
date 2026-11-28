@@ -20,6 +20,18 @@
     },
     "production": {
       "autoIncrement": true
+    },
+    "qa": {
+      "distribution": "internal",
+      "autoIncrement": true,
+      "environment": "qa",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "qa",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://cxposgdelibmiwouzggb.supabase.co"
+      }
     }
   }
 }
